@@ -1,0 +1,176 @@
+{
+  "builder_versions": {
+    "jieba": "0.42.1",
+    "pypinyin": "0.55.0",
+    "wordfreq": "3.1.1"
+  },
+  "codebook": {
+    "groups": {
+      "1": "pqrs",
+      "2": "tuv",
+      "3": "wxyz",
+      "4": "ghi",
+      "5": "jkl",
+      "6": "mno",
+      "8": "abc",
+      "9": "def"
+    },
+    "id": 1,
+    "name": "figma_alpha_digit7_toggle",
+    "note": "ALPHA mode only: digit 7 toggles Chinese/English input; it is not an index digit."
+  },
+  "datasets": {
+    "en": {
+      "bytes": 741733,
+      "file": "en.t9",
+      "full_codes": 17622,
+      "initial_codes": 0,
+      "posting_ids": 20000,
+      "sha256": "2de1ebac9716c9303fefc5600d631f946dab3a4610de013c6ef14e8c837589b9",
+      "source": {
+        "limit": 20000,
+        "records": 20000,
+        "scan_limit": 30000,
+        "selection": "first 20000 lowercase ASCII alphabetic tokens (2-16 letters) in wordfreq 3.1.1 top_n_list(en, 30000), original frequency order",
+        "source_tail_rank": 20000,
+        "tokens_filtered": "punctuation, mixed script, digits, single letters and entries longer than 16 letters excluded"
+      }
+    },
+    "zh": {
+      "bytes": 1711088,
+      "file": "zh.t9",
+      "full_codes": 21595,
+      "initial_codes": 2130,
+      "posting_ids": 80118,
+      "sha256": "0771ffb00144c3c49c0972a33d115c94fa550e97f507e7dd2f932d802da40b41",
+      "source": {
+        "note": "tiers are concatenated for append-only compatibility; scores across tiers are not comparable and no phrase count is claimed",
+        "order": [
+          "jieba",
+          "wordfreq_zh",
+          "cedict_phrases"
+        ],
+        "pinyin": "pypinyin 0.55.0, Style.NORMAL, space-separated syllables, ü normalized to v",
+        "records": 40059,
+        "tiers": {
+          "cedict_phrases": {
+            "listed": 108,
+            "records": 59,
+            "selection": "curated everyday greeting/politeness coverage from CC-CEDICT snapshot 2026-12-20; file order, no frequency or corpus-count claim; appended last",
+            "skipped": {
+              "already_present": [
+                "您好",
+                "早上好",
+                "早安",
+                "晚安",
+                "好久不见",
+                "欢迎",
+                "保重",
+                "再见",
+                "拜拜",
+                "告辞",
+                "恭喜",
+                "新年快乐",
+                "生日快乐",
+                "谢谢",
+                "多谢",
+                "非常感谢",
+                "谢天谢地",
+                "拜托",
+                "不了",
+                "没什么",
+                "没事",
+                "没事儿",
+                "没关系",
+                "对不起",
+                "抱歉",
+                "不好意思",
+                "请问",
+                "哎呀",
+                "哎哟",
+                "啊哟",
+                "嗨",
+                "嘿",
+                "喂",
+                "呵呵",
+                "哈哈",
+                "哇",
+                "咦",
+                "诶",
+                "唉",
+                "嗯",
+                "哦",
+                "喔",
+                "啦",
+                "呀",
+                "啊",
+                "嘛",
+                "吧",
+                "真棒",
+                "加油"
+              ],
+              "long_code": [],
+              "not_pure_han_1_8": [],
+              "pronunciation": []
+            },
+            "source_file": "tools/data/t9/zh_conversational.txt",
+            "source_file_sha256": "a54804230eb8e98b151448707d18d246feb6940d0f71daf077ad09c4aeff8bd4",
+            "upstream_cedict_gz_sha256": "846109d6202d3b4d5b1dbd8c642675ed5a65c5439ed84471ac55be7c2e3f8d9"
+          },
+          "jieba": {
+            "frequency_max": 883634,
+            "frequency_min": 138,
+            "limit": 30000,
+            "records": 30000,
+            "selection": "top 30000 pure-Han entries (1-8 characters) by jieba 0.42.1 token frequency; ties by codepoint",
+            "skipped_before_limit": {
+              "long_code": 0,
+              "pronunciation": 0
+            },
+            "upstream_jieba_dict_sha256": "7197c3211ddd98962b036cdf40324d1ea2bfaa12bd028e68faa70111a88e12a8"
+          },
+          "wordfreq_zh": {
+            "counts_before_pinyin_filter": {
+              "existing": 29043,
+              "not_pure_han_1_8": 37922,
+              "not_simplified": 0
+            },
+            "frequency_max": 0.0004168693834703355,
+            "frequency_min": 1.2589254117941661e-06,
+            "limit": 10000,
+            "note": "raw wordfreq values are corpus-derived frequencies, not directly comparable with jieba integer frequencies; appended tier never reorders the original 30,000",
+            "records": 10000,
+            "script_filter": "wordfreq.chinese.simplify_chinese(word) == word; this is wordfreq's simplified normalization, not a guarantee against regional variants",
+            "selection": "top 10000 previously missing pure-Han entries (1-8 characters) from wordfreq 3.1.1 get_frequency_dict('zh', 'large'), descending raw corpus-derived frequency; ties by codepoint; appended after jieba",
+            "skipped_before_limit": {
+              "long_code": 0,
+              "pronunciation": 0
+            },
+            "upstream_entries": 334609
+          }
+        },
+        "upstream_jieba_dict_sha256": "7197c3211ddd98962b036cdf40324d1ea2bfaa12bd028e68faa70111a88e12a8"
+      }
+    }
+  },
+  "format": {
+    "endian": "little",
+    "header_bytes": 64,
+    "index": "fixed sorted binary keys; uint32 posting offset from postings section, uint16 count; postings are uint32 record ids in frequency order",
+    "index_entry_bytes": 24,
+    "key_bytes": 16,
+    "magic": "F9L1",
+    "max_code_digits": 32,
+    "name": "F9L1",
+    "record": "zh: u8 word_utf8_len, word UTF-8, u8 pinyin_len, pinyin ASCII; en: u8 word_len, word ASCII",
+    "record_offsets_field": "uint32 offsets from records blob",
+    "version": 1
+  },
+  "generator": "tools/build_t9_lexicons.py",
+  "schema": "firefly-t9-assets",
+  "terms": {
+    "en": "wordfreq frequency data, CC-BY-SA-4.0; attribution and share-alike apply to en.t9; see NOTICE.md",
+    "zh": "mixed sources: jieba word list + pypinyin annotations (MIT); wordfreq zh frequency data and curated CC-CEDICT conversational coverage (CC-BY-SA-4.0); attribution, modification notice and share-alike apply to zh.t9; see NOTICE.md"
+  },
+  "version": 1
+}

@@ -1,0 +1,43 @@
+# Python caches and local virtual environments
+__pycache__/
+*.py[cod]
+$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local scratch/build workspace (font assets themselves are deliverables)
+.fontwork/
+
+# Build outputs, archives and logs are local/reproducible artifacts
+build/
+*.bin
+# Runtime Flash asset required by tools/deploy_ui.py; rebuild with tools/build_prebaked_han14.py.
+!src/firefly_ui/regular14.bin
+*.uf2
+*.elf
+*.map
+*.log
+*.zip
+
+# Generated desktop previews (regenerate with tools/preview.py)
+design/ui/previews/
+# Local Figma screenshot exports; the logo's canonical build input is design/ui/assets/
+design/ui/references/
+
+# Local environment and credentials — never commit real Wi-Fi passwords
+.env
+.env.*
+!.env.example
+
+# Editors and operating-system files
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

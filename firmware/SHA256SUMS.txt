@@ -1,0 +1,4 @@
+7eeb277e311b25a55c7551be828fe5baf211f9956c70f33a386d33b47422b41b  EspCalc_N16R8_micropython-v1.29.0.bin
+1ef2810e14adc824168ecafb534a8971ebaf39e019164e0eb20fa96d89997d7b  EspCalc_N16R8_micropython-v1.29.0.uf2
+5c6234e1cbaa6d1ebdaf6a30001ddd8fc28b566870c7ee8aa6c1a7f49a85d60f  EspCalc_N16R8_micropython-v1.29.0-firefly-v0.1.0.bin
+7d7504c9235ed6eafcd6ecc54b83ccdebe3c70a79d7929eab5b0fcb3c91c315e  EspCalc_N16R8_firefly-v0.1.0-app.bin

@@ -1,0 +1,35 @@
+CC-CEDICT — upstream notice (copied from the downloaded CC-CEDICT snapshot header)
+
+CC-CEDICT
+Community maintained free Chinese-English dictionary.
+
+Published by MDBG
+
+License:
+Creative Commons Attribution-ShareAlike 4.0 International License
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Referenced works:
+CEDICT - Copyright (C) 1997, 1998 Paul Andrew Denisowski
+
+CC-CEDICT can be downloaded from:
+https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+
+Additions and corrections can be sent through:
+https://cc-cedict.org/editor/editor.php
+
+For more information about CC-CEDICT see:
+https://cc-cedict.org/wiki/
+
+Snapshot used for the Firefly T9 coverage tier
+Header metadata: version=1 subversion=0 format=ts charset=UTF-8 entries=125603
+publisher=MDBG date=2026-12-20T08:26:29Z
+Upstream filename: cedict_1_0_ts_utf-8_mdbg.txt.gz
+Upstream SHA-256: 846109d6202d3b4d5b1dbd8c642675ed5a65c5439ed84471ac55be7c2e3f8d9
+
+Firefly modification notice: only 108 manually selected simplified headwords were
+checked against this snapshot and stored in tools/data/t9/zh_conversational.txt;
+59 were appended as a coverage-only tier after existing occurrences were skipped.
+Definitions were not copied; pinyin annotations are generated with pypinyin.
+File order is not frequency order and no corpus count is claimed.
+See resources/t9/NOTICE.md and licenses/CC-BY-SA-4.0.txt.

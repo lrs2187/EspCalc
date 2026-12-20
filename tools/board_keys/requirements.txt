@@ -1,0 +1,3 @@
+# EspCalc Board Keys desktop console (protocol v2)
+PySide6-Essentials==6.12.1
+pyserial==3.5

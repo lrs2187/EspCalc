@@ -1,0 +1,4 @@
+# Build-time only; runtime uses the generated .t9 files and Python stdlib.
+pypinyin==0.55.0
+jieba==0.42.1
+wordfreq==3.1.1

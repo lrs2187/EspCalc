@@ -1,0 +1,6 @@
+# EspCalc / ESP32-S3-WROOM-1-N16R8 flash layout.
+# The base ESP32_GENERIC_S3 configuration selects 4 MiB; override it here.
+# CONFIG_ESPTOOLPY_FLASHSIZE_4MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-8MiBplus-ota.csv"

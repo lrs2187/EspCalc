@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Generate the compact on-board Flash mask table for regular16 Chinese text.
+
+The complete Regular TTF remains the fallback for other sizes and text outside this
+table.  This slower-changing
+asset pre-rasters all 3755 GB2312 level-1 (common) Han characters so the usual
+regular16 UI text does not need outline rasterization on first use.
+
+Output: src/firefly_ui/regular16.bin, format FFP1 little endian:
+  32-byte header: <4sHHHHIIIII>
+    magic b"FFP1", version 1, header_bytes 32, px 16, format_flags 1 (4-bit
+    alpha, high nibble first), glyph_count, index_offset, data_offset,
+    packed_data_bytes, crc32(packed_data).
+  fixed 14-byte records sorted by codepoint: <IIHBBbb>
+    codepoint, absolute mask offset in file, advance, width, height, x_offset,
+    y_offset (Pillow top, same coordinate convention as _assets.FONTS).
+  packed masks: two quantized 4-bit coverage samples per byte, top-left first;
+    a trailing unused low nibble is zero. Nibble n represents coverage 17*n.
+
+Depends only on Pillow and EspCalcSans-Regular.ttf (SIL OFL 1.1).
+"""
+from pathlib import Path
+import argparse
+import binascii
+import hashlib
+import struct
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parents[1]
+FONT = ROOT / "design/fonts/EspCalcSans/EspCalcSans-Regular.ttf"
+OUTPUT = ROOT / "src/firefly_ui/regular16.bin"
+MAGIC = b"FFP1"
+VERSION = 1
+PIXEL_SIZE = 16
+FLAGS = 1
+HEADER = struct.Struct("<4sHHHHIIIII")
+RECORD = struct.Struct("<IIHBBbb")
+assert HEADER.size == 32 and RECORD.size == 14
+
+
+def gb2312_level1():
+    """All 3755 level-1 Han chars, in the standard GB2312 quwei order."""
+    chars = []
+    for row in range(0xB0, 0xD8):
+        for cell in range(0xA1, 0xFF):
+            try:
+                char = bytes((row, cell)).decode("gb2312")
+            except UnicodeDecodeError:
+                continue
+            chars.append(char)
+    assert len(chars) == 3755 and len(set(chars)) == 3755
+    return chars
+
+
+def raster(font, char):
+    left, top, right, bottom = font.getbbox(char)
+    width, height = right - left, bottom - top
+    assert width > 0 and height > 0 and width <= 255 and height <= 255, (char, width, height)
+    image = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(image).text((-left, -top), char, font=font, fill=255)
+    return width, height, left, top, int(round(font.getlength(char))), image.tobytes()
+
+
+def pack4(mask):
+    packed = bytearray((len(mask) + 1) // 2)
+    for index, coverage in enumerate(mask):
+        nibble = (coverage + 8) // 17
+        assert 0 <= nibble <= 15
+        if index & 1:
+            packed[index >> 1] |= nibble
+        else:
+            packed[index >> 1] = nibble << 4
+    return bytes(packed)
+
+
+def build():
+    font = ImageFont.truetype(str(FONT), PIXEL_SIZE)
+    chars = gb2312_level1()
+    records = []
+    masks = bytearray()
+    max_quant_error = 0
+    min_w = min_h = 255
+    max_w = max_h = 0
+    advances = set()
+    for char in sorted(chars, key=ord):
+        width, height, left, top, advance, mask = raster(font, char)
+        assert -128 <= left <= 127 and -128 <= top <= 127 and 0 <= advance <= 65535, char
+        packed = pack4(mask)
+        reconstructed = b''.join(_unpack_pair[b] for b in packed)[:len(mask)]
+        max_quant_error = max(max_quant_error, max(abs(a-b) for a,b in zip(mask,reconstructed)))
+        records.append((ord(char), len(masks), advance, width, height, left, top))
+        masks.extend(packed)
+        min_w, max_w = min(min_w, width), max(max_w, width)
+        min_h, max_h = min(min_h, height), max(max_h, height)
+        advances.add(advance)
+    index_offset = HEADER.size
+    data_offset = index_offset + len(records) * RECORD.size
+    index = b"".join(RECORD.pack(cp, data_offset + rel, advance, width, height, left, top)
+                     for cp, rel, advance, width, height, left, top in records)
+    crc = binascii.crc32(masks) & 0xffffffff
+    header = HEADER.pack(MAGIC, VERSION, HEADER.size, PIXEL_SIZE, FLAGS, len(records),
+                         index_offset, data_offset, len(masks), crc)
+    blob = header + index + bytes(masks)
+    assert len(blob) == data_offset + len(masks)
+    return blob, {"glyphs": len(records), "packed_bytes": len(masks), "index_bytes": len(index),
+                  "file_bytes": len(blob), "max_quant_error": max_quant_error,
+                  "w_range": (min_w, max_w), "h_range": (min_h, max_h), "advances": sorted(advances),
+                  "crc32": crc, "sha256": hashlib.sha256(blob).hexdigest()}
+
+
+_unpack_pair = tuple(bytes(((value >> 4) * 17, (value & 15) * 17)) for value in range(256))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--check", action="store_true", help="fail unless the output already equals generated bytes")
+    args = parser.parse_args()
+    blob, info = build()
+    if args.check:
+        actual = args.output.read_bytes()
+        if actual != blob:
+            raise SystemExit("baked asset is stale: run tools/build_prebaked_han16.py")
+        print("VERIFIED %s %s" % (args.output, info["sha256"]))
+        return
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_bytes(blob)
+    print("Wrote %s (%d bytes)" % (args.output, len(blob)))
+    for key, value in info.items():
+        print("  %s: %s" % (key, value))
+
+
+if __name__ == "__main__":
+    main()

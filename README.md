@@ -133,7 +133,10 @@ python -m venv .venv
 
 ## 许可与致谢
 
+除另有说明的第三方资产外，EspCalc 作者编写的源代码采用 [MIT License](LICENSE) 授权（Copyright © 2026 lrs2187）。
+
+以下字体、图标与词库属于独立许可的资产，不适用上述 MIT 许可，请遵守各自的条款：
+
 - **EspCalc Sans** 基于 Noto Sans，遵循 SIL Open Font License 1.1；详见 [design/fonts/README.md](design/fonts/README.md)。
 - **Fluent System Icons** 来自 Microsoft，MIT 许可；见 [fonts/FluentSystemIcons-LICENSE.txt](fonts/FluentSystemIcons-LICENSE.txt)。
 - **T9 中文/英文词库** 由 jieba、pypinyin、wordfreq、CC-CEDICT 等数据构建；来源和许可见 [resources/t9/NOTICE.md](resources/t9/NOTICE.md) 与 [resources/t9/licenses/](resources/t9/licenses/)。
-- 除上述第三方资产外，仓库目前没有声明整体源代码的开源许可证；复用前请核对各资产的许可。

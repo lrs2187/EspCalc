@@ -41,7 +41,7 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 | 部件 | 规格 |
 | --- | --- |
 | 主控 | ESP32-S3-WROOM-1-N16R8：16 MB Flash、8 MB Octal PSRAM，2.4 GHz Wi-Fi + Bluetooth LE |
-| 显示 | 2.8 英寸 TFT，ST7789，240×320 SPI；UI 以 320×240 横屏使用 |
+| 显示 | 金逸晨 GMT028-17（[结构图](docs/hardware/GMT028-17结构图V1.pdf)），2.8 英寸 TFT，ST7789，240×320 SPI；UI 以 320×240 横屏使用 |
 | 输入 | 50 键矩阵键盘（无二极管），另有 RESET / BOOT；当前软件只验证了单键 |
 | 存储 | TF-01A microSD 卡槽（SPI，与显示共用 SCK/MOSI） |
 | 实时时钟 | PCF8563 + 32.768 kHz 晶振（I²C） |
@@ -49,7 +49,7 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 | 无线 | 2.4 GHz Wi-Fi 已在板上验证扫描与 HTTP；BLE 仅验证启动与广播调用 |
 | PCB | 76 × 156 mm，2 层板；LCEDA Pro 工程见 `EspCalcEDA/` |
 
-更多规格、引脚和上电边界见 [硬件说明](docs/hardware/board.md) 与 [引脚表](docs/hardware/pinout.md)；板卡 EDA 工程见 [EspCalcEDA 工程说明](EspCalcEDA/eprj3-intro.md)。
+屏幕模组的 FPC 为 10P，线宽与线距均为 1 mm；板载 FPC1 座为 0.5 mm 间距，采购另需 **FPC 1 mm 转 0.5 mm 的 10P 转接板**。更多规格、引脚和上电边界见 [硬件说明](docs/hardware/board.md) 与 [引脚表](docs/hardware/pinout.md)；板卡 EDA 工程见 [EspCalcEDA 工程说明](EspCalcEDA/eprj3-intro.md)。
 
 ## 软件架构
 
@@ -135,8 +135,9 @@ python -m venv .venv
 
 除另有说明的第三方资产外，EspCalc 作者编写的源代码采用 [MIT License](LICENSE) 授权（Copyright © 2026 lrs2187）。
 
-以下字体、图标与词库属于独立许可的资产，不适用上述 MIT 许可，请遵守各自的条款：
+以下第三方字体、图标、词库与厂商资料不适用上述 MIT 许可，请遵守各自条款：
 
 - **EspCalc Sans** 基于 Noto Sans，遵循 SIL Open Font License 1.1；详见 [design/fonts/README.md](design/fonts/README.md)。
 - **Fluent System Icons** 来自 Microsoft，MIT 许可；见 [fonts/FluentSystemIcons-LICENSE.txt](fonts/FluentSystemIcons-LICENSE.txt)。
 - **T9 中文/英文词库** 由 jieba、pypinyin、wordfreq、CC-CEDICT 等数据构建；来源和许可见 [resources/t9/NOTICE.md](resources/t9/NOTICE.md) 与 [resources/t9/licenses/](resources/t9/licenses/)。
+- **GMT028-17 结构图**：深圳市金逸晨电子有限公司提供的屏幕资料，原样归档供硬件对接与采购参考；见 [docs/hardware/GMT028-17结构图V1.pdf](docs/hardware/GMT028-17结构图V1.pdf)。

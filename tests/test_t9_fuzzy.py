@@ -52,6 +52,27 @@ class T9FuzzySearchTests(unittest.TestCase):
         self.assertIn(("欢迎您", "huan ying nin"), fz.search("huanying"))
         self.assertIn(("欢迎光临", "huan ying guang lin"), fz.search("huanying"))
 
+    def test_cancel_is_checked_during_ranked_scan_and_bad_cancel_is_rejected(self):
+        lex, fz = self._open()
+        class StopScan(Exception):
+            pass
+
+        calls = []
+
+        def cancel():
+            calls.append(1)
+            if len(calls) >= 3:
+                raise StopScan("superseded")
+
+        with self.assertRaises(StopScan):
+            fz.search("ni", limit=20, renderable=lambda word: True,
+                      cancel=cancel)
+        self.assertGreaterEqual(len(calls), 3)
+        self.assertEqual(fz.search("ni", limit=3, allow_fuzzy=False),
+                         (("你", "ni"), ("泥", "ni"), ("尼", "ni")))
+        with self.assertRaises(ValueError):
+            fz.search("ni", cancel=True)
+
     def test_common_everyday_phrases_are_reachable_by_exact_pinyin(self):
         lex, fz = self._open()
         phrases = ("欢迎", "欢迎光临", "下午好", "晚上好", "午安", "不客气",

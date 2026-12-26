@@ -315,6 +315,44 @@ class T9RuntimeTests(unittest.TestCase):
         self.assertTrue(entered.closed)
 
 
+class T9CooperativeReadTests(unittest.TestCase):
+    def test_yield_callback_paces_large_reads_without_changing_result(self):
+        for language in ("zh", "en"):
+            with self.subTest(language=language):
+                baseline = t9.load_lexicon(language, base_dir=str(RESOURCES))
+                calls = []
+                yielded = None
+                try:
+                    yielded = t9.load_lexicon(language, base_dir=str(RESOURCES),
+                                              yield_callback=lambda: calls.append(None))
+                    table_bytes = (baseline.record_count + 1) * 4
+                    index_bytes = baseline.index_count * 24
+                    # Chunks yield before and after each logical table read;
+                    # validation of both tables also yields every 16 entries.
+                    read_yields = sum((size + 4095) // 4096 + 1
+                                      for size in (table_bytes, index_bytes))
+                    check_yields = (baseline.record_count // 16 + 1
+                                    + (baseline.index_count + 15) // 16)
+                    expected = read_yields + check_yields
+                    self.assertEqual(len(calls), expected)
+                    self.assertEqual(yielded.read_calls, baseline.read_calls)
+                    self.assertEqual(yielded.read_bytes, baseline.read_bytes)
+                    self.assertEqual(yielded.offsets, baseline.offsets)
+                    self.assertEqual(yielded.index, baseline.index)
+                    self.assertEqual(yielded.entries_with_rank("42863464"),
+                                     baseline.entries_with_rank("42863464"))
+                finally:
+                    if yielded is not None:
+                        yielded.close()
+                    baseline.close()
+
+    def test_invalid_yield_callback_is_rejected(self):
+        for bad in (0, False, "checkpoint", object()):
+            with self.subTest(callback=bad):
+                with self.assertRaisesRegex(TypeError, "yield_callback must be callable or None"):
+                    t9.load_lexicon("zh", base_dir=str(RESOURCES), yield_callback=bad)
+
+
 class T9RankedHelperTests(unittest.TestCase):
     """Contracts for the bounded helpers used by T9FuzzySearch."""
 

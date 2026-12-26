@@ -75,13 +75,17 @@ def _is_one_edit(typed, target):
     return False
 
 
-def _edit_variant_codes(digits):
+def _edit_variant_codes(digits, cancel=None):
     """T9 codes one insertion/deletion/substitution from the typed code."""
     variants = set()
     n = len(digits)
     for i in range(n):
+        if cancel is not None:
+            cancel()
         variants.add(digits[:i] + digits[i + 1:])
     for i in range(n):
+        if cancel is not None:
+            cancel()
         for digit in ALLOWED_DIGITS:
             if digit != digits[i]:
                 variants.add(digits[:i] + digit + digits[i + 1:])
@@ -90,6 +94,8 @@ def _edit_variant_codes(digits):
     # a missing-letter target in this format).
     if n < 32:
         for i in range(n + 1):
+            if cancel is not None:
+                cancel()
             for digit in ALLOWED_DIGITS:
                 variants.add(digits[:i] + digit + digits[i:])
     variants.discard("")
@@ -105,6 +111,8 @@ class T9FuzzySearch:
     """
     __slots__ = ("lexicon", "max_cache_entries", "cache", "queries", "hits",
                  "misses", "evictions")
+    # RankedPinyinSearch can forward cancellation probes to this provider.
+    accepts_cancel = True
 
     def __init__(self, lexicon, max_cache_entries=DEFAULT_CACHE_ENTRIES):
         if getattr(lexicon, "language", None) != "zh" or getattr(lexicon, "mode", None) != "full":
@@ -130,12 +138,16 @@ class T9FuzzySearch:
             digits.append(digit)
         return "".join(digits)
 
-    def _raw_candidates(self, letters, digits, allow_fuzzy):
+    def _raw_candidates(self, letters, digits, allow_fuzzy, cancel=None):
         lex = self.lexicon
         raw = []
         seen = set()
-        exact = lex.entries_with_rank(digits)
+        if cancel is not None:
+            cancel()
+        exact = lex.entries_with_rank(digits, cancel=cancel)
         for rid, word, pinyin in exact:
+            if cancel is not None:
+                cancel()
             if _pinyin_letters(pinyin) != letters:
                 continue
             if word in seen:
@@ -152,7 +164,9 @@ class T9FuzzySearch:
         # actual letter string must genuinely start with what was typed.
         if len(letters) >= PREFIX_MIN_LETTERS and len(raw) < RAW_CAP:
             prefix_added = 0
-            for rid, word, pinyin in lex.prefix_entries(digits, PREFIX_SCAN_CAP):
+            for rid, word, pinyin in lex.prefix_entries(digits, PREFIX_SCAN_CAP, cancel=cancel):
+                if cancel is not None:
+                    cancel()
                 if word in seen:
                     continue
                 actual = _pinyin_letters(pinyin)
@@ -171,14 +185,20 @@ class T9FuzzySearch:
         # bounded decode budget still considers the most frequent lookalikes.
         typo_rids = set()
         for rid, word, pinyin in exact:
+            if cancel is not None:
+                cancel()
             if _pinyin_letters(pinyin) != letters and _is_one_edit(letters, _pinyin_letters(pinyin)):
                 typo_rids.add(rid)
-        for code in _edit_variant_codes(digits):
-            for rid in lex.posting_ids(code, TYPO_BUCKET_CAP):
+        for code in _edit_variant_codes(digits, cancel):
+            if cancel is not None:
+                cancel()
+            for rid in lex.posting_ids(code, TYPO_BUCKET_CAP, cancel=cancel):
                 typo_rids.add(rid)
         typo_added = 0
         decoded = 0
         for rid in sorted(typo_rids):
+            if cancel is not None:
+                cancel()
             if decoded >= TYPO_DECODE_BUDGET or typo_added >= TYPO_KEEP or len(raw) >= RAW_CAP:
                 break
             word, pinyin = lex.decode_entry(rid)
@@ -200,13 +220,15 @@ class T9FuzzySearch:
             self.cache.pop(oldest)
             self.evictions += 1
 
-    def search(self, letters, limit=MAX_RESULTS, renderable=None, allow_fuzzy=True):
+    def search(self, letters, limit=MAX_RESULTS, renderable=None, allow_fuzzy=True, cancel=None):
         """Return up to limit (word, pinyin) pairs ranked for the typed letters.
 
         letters: concrete lowercase a-z pinyin letters chosen by the user.
         limit: integer 1..20, applied after the renderable filter.
         renderable: optional predicate for glyph availability; never cached.
         allow_fuzzy: False restricts results to exact full pinyin.
+        cancel: optional callable polled in the bounded scans; it may raise to
+            abandon a superseded query before results are published.
         """
         digits = self._digits(letters)
         if type(limit) is not int or limit < 1 or limit > MAX_RESULTS:
@@ -215,6 +237,10 @@ class T9FuzzySearch:
             raise ValueError("T9 fuzzy renderable must be callable or None")
         if type(allow_fuzzy) is not bool:
             raise ValueError("T9 fuzzy allow_fuzzy must be a bool")
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 fuzzy cancel must be callable or None")
+        if cancel is not None:
+            cancel()
         self.queries += 1
         cache_key = (letters, allow_fuzzy)
         raw = self.cache.get(cache_key)
@@ -223,10 +249,12 @@ class T9FuzzySearch:
             self.cache[cache_key] = self.cache.pop(cache_key)
         else:
             self.misses += 1
-            raw = self._raw_candidates(letters, digits, allow_fuzzy)
+            raw = self._raw_candidates(letters, digits, allow_fuzzy, cancel)
             self._remember(cache_key, raw)
         result = []
         for word, pinyin in raw:
+            if cancel is not None:
+                cancel()
             if renderable is not None and not renderable(word):
                 continue
             result.append((word, pinyin))
@@ -240,4 +268,3 @@ class T9FuzzySearch:
     def stats(self):
         """(queries, hits, misses, evictions, cache_entries) for this view."""
         return (self.queries, self.hits, self.misses, self.evictions, len(self.cache))
-

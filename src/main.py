@@ -151,6 +151,7 @@ def run(live=True):
         return type(control).__name__
 
     shell = None
+    t9_warm = None
     try:
         # The panel adapter is only a thin IDisplay port; the retained shell
         # owns Splash, the app stack and the long-lived event loop.
@@ -248,6 +249,14 @@ def run(live=True):
         if not live:
             return True
 
+        # Home has been presented and input is interactive.  Let the idle T9
+        # worker warm its dictionary now instead of on the first editor key.
+        try:
+            from firefly.input_method import t9_input as t9_warm
+            if t9_warm.start_default_pinyin_prewarm():
+                print('T9_PREWARM_STARTED')
+        except Exception as exc:
+            print('T9_PREWARM_UNAVAILABLE %s: %s' % (type(exc).__name__, exc))
         print('HOME_LOOP retained idle_ms=%d' % LOOP_IDLE_MS)
         previous_time = (app.time_text, app.colon_visible)
         previous_focus = app.focus_manager.focused
@@ -277,6 +286,11 @@ def run(live=True):
             previous_action = current_action
             time.sleep_ms(LOOP_IDLE_MS)
     finally:
+        if t9_warm is not None:
+            try:
+                t9_warm.stop_default_pinyin_prewarm()
+            except Exception:
+                pass
         if shell is not None:
             shell.dispose()
 

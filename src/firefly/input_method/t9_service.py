@@ -12,9 +12,10 @@ class T9Service:
 
     def __init__(self, search=None, keyboard=None, pinyin=None):
         from .key_input import TextKeyboard
-        from .t9_input import PinyinComposer
+        from .t9_input import acquire_default_pinyin_composer
         self.keyboard = keyboard if keyboard is not None else TextKeyboard()
-        self.pinyin = pinyin if pinyin is not None else PinyinComposer(search)
+        self.pinyin = (pinyin if pinyin is not None
+                       else acquire_default_pinyin_composer(search))
 
     @property
     def language(self):
@@ -48,6 +49,11 @@ class T9Service:
     def selected_index(self):
         return self.pinyin.selected_index
 
+    @property
+    def pending(self):
+        """Whether a background lookup is still waiting for its result."""
+        return bool(getattr(self.pinyin, "pending", False))
+
     def press(self, key, now_ms):
         return self.keyboard.press(key, now_ms)
 
@@ -75,3 +81,12 @@ class T9Service:
 
     def clear_composition(self):
         self.pinyin.clear()
+
+    def poll(self):
+        poll = getattr(self.pinyin, "poll", None)
+        return poll() if poll is not None else False
+
+    def dispose(self):
+        close = getattr(self.pinyin, "close", None)
+        if close is not None:
+            close()

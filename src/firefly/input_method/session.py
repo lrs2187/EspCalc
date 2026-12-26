@@ -294,8 +294,12 @@ class InputMethodSession:
         return True
 
     def tick(self, now_ms):
-        """Expire a stale multi-tap latch; even an unchanged glyph repaints."""
-        if self.t9.expire(now_ms):
+        """Expire the multi-tap latch and apply a ready pinyin result."""
+        expired = self.t9.expire(now_ms)
+        ready = self.t9.poll()
+        if ready:
+            self._sync_pinyin()
+        if expired or ready:
             self._changed()
             return True
         return False
@@ -307,6 +311,7 @@ class InputMethodSession:
         key = key.lower()
         action = self.t9.press(key, now_ms)
         handled = True
+        pending = self.t9.pending
         if action is not None:
             kind = action[0]
             if kind in ('insert', 'replace'):
@@ -340,7 +345,9 @@ class InputMethodSession:
                     self._clear_composition()
         elif key in ('left', 'prev') or key in ('right', 'next'):
             delta = -1 if key in ('left', 'prev') else 1
-            if self.candidates:
+            if pending:
+                pass
+            elif self.candidates:
                 self._select(delta)
             elif delta < 0 and self.cursor > 0:
                 self.cursor -= 1
@@ -349,20 +356,27 @@ class InputMethodSession:
                 self.cursor += 1
                 self._follow_cursor()
         elif key in ('up', 'down'):
-            if key == 'up':
-                self._move_vertical(-1)
-            else:
-                self._move_vertical(1)
+            if not pending:
+                if key == 'up':
+                    self._move_vertical(-1)
+                else:
+                    self._move_vertical(1)
         elif key == 'page_up':
-            self._page(-1)
+            if not pending:
+                self._page(-1)
         elif key == 'page_down':
-            self._page(1)
+            if not pending:
+                self._page(1)
         elif key == 'exe' and self.candidates:
-            self._insert_candidate()
+            if not pending:
+                self._insert_candidate()
         elif key in ('exe', 'newline'):
-            self._insert('\n')
+            if not pending:
+                self._insert('\n')
         elif key in ('ok', 'enter'):
-            if self.candidates:
+            if pending:
+                pass
+            elif self.candidates:
                 self._insert_candidate()
             else:
                 self._request_save_exit()
@@ -382,6 +396,9 @@ class InputMethodSession:
         self._subscriptions = []
         for subscription in subscriptions:
             subscription.dispose()
+        dispose = getattr(self.t9, "dispose", None)
+        if dispose is not None:
+            dispose()
 
 
 def T9ServiceFactory(search):

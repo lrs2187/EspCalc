@@ -59,11 +59,14 @@ class T9Lexicon:
                  "cache", "max_cache_entries", "queries", "hits", "misses",
                  "evictions", "read_calls", "read_bytes", "closed")
 
-    def __init__(self, path, mode="full", max_cache_entries=DEFAULT_CACHE_ENTRIES):
+    def __init__(self, path, mode="full", max_cache_entries=DEFAULT_CACHE_ENTRIES,
+                 yield_callback=None):
         if mode not in ("full", "initial"):
             raise ValueError("T9 mode must be full or initial")
         if type(max_cache_entries) is not int or max_cache_entries < 1:
             raise ValueError("T9 cache entries must be a positive integer")
+        if yield_callback is not None and not callable(yield_callback):
+            raise TypeError("T9 yield_callback must be callable or None")
         self.path = path
         self.file = None
         self.language = ""
@@ -95,7 +98,7 @@ class T9Lexicon:
         try:
             self.file = open(path, "rb")
             self.closed = False
-            self._load()
+            self._load(yield_callback)
         except Exception:
             if self.file is not None:
                 try:
@@ -115,7 +118,28 @@ class T9Lexicon:
             raise ValueError("T9 lexicon is truncated")
         return data
 
-    def _load(self):
+    def _read_at_yielding(self, offset, length, yield_callback):
+        """Read a large table cooperatively without holding the UI lock."""
+        # Keep one logical read for diagnostics/API behaviour, but hand the
+        # interpreter back between small physical reads on the shared GIL.
+        self.read_calls += 1
+        self.file.seek(offset)
+        chunks = []
+        remaining = length
+        while remaining > 0:
+            if yield_callback is not None:
+                yield_callback()
+            part = self.file.read(min(4096, remaining))
+            if not part:
+                raise ValueError("T9 lexicon is truncated")
+            chunks.append(part)
+            self.read_bytes += len(part)
+            remaining -= len(part)
+        if yield_callback is not None:
+            yield_callback()
+        return b"".join(chunks)
+
+    def _load(self, yield_callback=None):
         self.size = os.stat(self.path)[6]
         if self.size < HEADER_SIZE:
             raise ValueError("T9 lexicon header is truncated")
@@ -166,19 +190,23 @@ class T9Lexicon:
         else:
             self.index_offset = full_index_offset
             self.index_count = full_index_count
-        self.offsets = self._read_at(offsets_offset, offsets_bytes)
+        self.offsets = self._read_at_yielding(offsets_offset, offsets_bytes, yield_callback)
         previous = 0
         for rid in range(record_count + 1):
+            if yield_callback is not None and (rid & 15) == 0:
+                yield_callback()
             current = struct.unpack_from("<I", self.offsets, rid * 4)[0]
             if current < previous or (rid == 0 and current != 0):
                 raise ValueError("T9 lexicon record offsets are not monotonic from zero")
             previous = current
         if previous != self.blob_bytes:
             raise ValueError("T9 lexicon record offsets do not cover the records blob")
-        self.index = self._read_at(self.index_offset, self.index_count * 24)
+        self.index = self._read_at_yielding(self.index_offset, self.index_count * 24, yield_callback)
         # Check ordering and the section bounds for every selected index entry.
         last_key = None
         for pos in range(self.index_count):
+            if yield_callback is not None and (pos & 15) == 0:
+                yield_callback()
             key, post_off, count, unused = struct.unpack_from(_INDEX_FORMAT, self.index, pos * 24)
             if unused != 0 or count < 1 or post_off % 4 or post_off + count * 4 > self.postings_count * 4:
                 raise ValueError("T9 lexicon index entry bounds are invalid")
@@ -217,11 +245,13 @@ class T9Lexicon:
                 high = mid - 1
         return None
 
-    def _read_rids(self, post_off, count):
+    def _read_rids(self, post_off, count, cancel=None):
         raw = self._read_at(self.postings_offset + post_off, count * 4)
         postings = struct.unpack_from("<%dI" % count, raw, 0)
         result = []
         for rid in postings:
+            if cancel is not None:
+                cancel()
             if rid >= self.record_count:
                 raise ValueError("T9 lexicon posting references an invalid record id")
             result.append(rid)
@@ -256,14 +286,25 @@ class T9Lexicon:
             raise ValueError("T9 lexicon English record has trailing bytes")
         return (word, "")
 
-    def _entries_at(self, post_off, count):
-        return tuple(self._decode_record(rid) for rid in self._read_rids(post_off, count))
+    def _entries_at(self, post_off, count, cancel=None):
+        rids = self._read_rids(post_off, count, cancel)
+        result = []
+        for rid in rids:
+            if cancel is not None:
+                cancel()
+            result.append(self._decode_record(rid))
+        return tuple(result)
 
-    def _entries_with_rank_at(self, post_off, count, limit=None):
-        rids = self._read_rids(post_off, count)
+    def _entries_with_rank_at(self, post_off, count, limit=None, cancel=None):
+        rids = self._read_rids(post_off, count, cancel)
         if limit is not None:
             rids = rids[:limit]
-        return tuple((rid,) + self._decode_record(rid) for rid in rids)
+        result = []
+        for rid in rids:
+            if cancel is not None:
+                cancel()
+            result.append((rid,) + self._decode_record(rid))
+        return tuple(result)
 
     def _remember(self, cache_key, value):
         self.cache[cache_key] = value
@@ -279,8 +320,10 @@ class T9Lexicon:
             self.cache[cache_key] = self.cache.pop(cache_key)
         return cached
 
-    def search_entries(self, digits, limit=20):
+    def search_entries(self, digits, limit=20, cancel=None):
         """Return frequency-ordered (word, pinyin) pairs, or () for no match."""
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         key = self._encode(digits)
         if type(limit) is not int or limit < 1 or limit > MAX_RESULTS:
             raise ValueError("T9 result limit must be between 1 and %d" % MAX_RESULTS)
@@ -298,7 +341,7 @@ class T9Lexicon:
         if entry is None:
             result = ()
         else:
-            result = self._entries_at(entry[1], min(entry[2], limit))
+            result = self._entries_at(entry[1], min(entry[2], limit), cancel)
         self.cache[cache_key] = result
         while len(self.cache) > self.max_cache_entries:
             oldest = next(iter(self.cache))
@@ -310,7 +353,7 @@ class T9Lexicon:
         """Return a tuple of at most limit words, most frequent first."""
         return tuple(entry[0] for entry in self.search_entries(digits, limit))
 
-    def all_entries(self, digits):
+    def all_entries(self, digits, cancel=None):
         """Return every frequency-ordered posting for digits, uncapped.
 
         Manual pinyin letter selection filters the whole posting by exact
@@ -318,6 +361,8 @@ class T9Lexicon:
         Uses a distinct (digits, 0) cache key; search_entries accepts only
         positive limits, so the two result shapes never collide.
         """
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         key = self._encode(digits)
         if not digits:
             return ()
@@ -333,7 +378,7 @@ class T9Lexicon:
         if entry is None:
             result = ()
         else:
-            result = self._entries_at(entry[1], entry[2])
+            result = self._entries_at(entry[1], entry[2], cancel)
         self.cache[cache_key] = result
         while len(self.cache) > self.max_cache_entries:
             oldest = next(iter(self.cache))
@@ -341,7 +386,7 @@ class T9Lexicon:
             self.evictions += 1
         return result
 
-    def entries_with_rank(self, digits, limit=None):
+    def entries_with_rank(self, digits, limit=None, cancel=None):
         """Return (rid, word, pinyin) postings, smallest rid (most frequent) first.
 
         rid is the global frequency rank in the record table.  With limit=None
@@ -350,6 +395,8 @@ class T9Lexicon:
         records and is not cached, so exploratory fuzzy variants do not evict
         the normal hot-query cache.
         """
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         key = self._encode(digits)
         if limit is not None and (type(limit) is not int or limit < 1 or limit > MAX_RESULTS):
             raise ValueError("T9 result limit must be between 1 and %d" % MAX_RESULTS)
@@ -366,12 +413,12 @@ class T9Lexicon:
         if entry is None:
             result = ()
         else:
-            result = self._entries_with_rank_at(entry[1], entry[2], limit)
+            result = self._entries_with_rank_at(entry[1], entry[2], limit, cancel)
         if cache_key is not None:
             self._remember(cache_key, result)
         return result
 
-    def prefix_entries(self, digits_prefix, limit=None):
+    def prefix_entries(self, digits_prefix, limit=None, cancel=None):
         """Return full-code postings whose index code starts with digits_prefix.
 
         The caller has already chosen concrete digits; a prefix is only a
@@ -380,6 +427,8 @@ class T9Lexicon:
         limit=None caches the merged tuple; an integer limit bounds decode/IO
         work (after sorting ids) and is not cached.
         """
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         raw_prefix = self._encode(digits_prefix)
         if limit is not None and (type(limit) is not int or limit < 1 or limit > MAX_RESULTS):
             raise ValueError("T9 result limit must be between 1 and %d" % MAX_RESULTS)
@@ -414,6 +463,8 @@ class T9Lexicon:
         rids = []
         pos = low
         while pos < self.index_count:
+            if cancel is not None:
+                cancel()
             key, post_off, count, unused = struct.unpack_from(_INDEX_FORMAT, self.index, pos * 24)
             if odd:
                 matches = (key[:nbytes - 1] == raw_prefix[:nbytes - 1]
@@ -422,17 +473,22 @@ class T9Lexicon:
                 matches = key[:nbytes] == raw_prefix[:nbytes]
             if not matches:
                 break
-            rids.extend(self._read_rids(post_off, count))
+            rids.extend(self._read_rids(post_off, count, cancel))
             pos += 1
         rids.sort()
         if limit is not None:
             rids = rids[:limit]
-        result = tuple((rid,) + self._decode_record(rid) for rid in rids)
+        result = []
+        for rid in rids:
+            if cancel is not None:
+                cancel()
+            result.append((rid,) + self._decode_record(rid))
+        result = tuple(result)
         if cache_key is not None:
             self._remember(cache_key, result)
         return result
 
-    def posting_ids(self, digits, limit=None):
+    def posting_ids(self, digits, limit=None, cancel=None):
         """Return up to limit posting rids without decoding their records.
 
         Fuzzy typo exploration needs the smallest rids from many spelling
@@ -440,6 +496,8 @@ class T9Lexicon:
         global frequency order.  This uncached helper reads only the posting
         list, not word/pinyin records.
         """
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         key = self._encode(digits)
         if limit is not None and (type(limit) is not int or limit < 1 or limit > MAX_RESULTS):
             raise ValueError("T9 result limit must be between 1 and %d" % MAX_RESULTS)
@@ -450,16 +508,20 @@ class T9Lexicon:
         entry = self._find(key)
         if entry is None:
             return ()
-        rids = self._read_rids(entry[1], entry[2])
+        rids = self._read_rids(entry[1], entry[2], cancel)
         if limit is not None:
             return rids[:limit]
         return rids
 
-    def decode_entry(self, rid):
+    def decode_entry(self, rid, cancel=None):
         """Decode one valid global rank to (word, pinyin); validated, uncached."""
+        if cancel is not None and not callable(cancel):
+            raise ValueError("T9 cancel must be callable or None")
         self._closed()
         if type(rid) is not int or rid < 0 or rid >= self.record_count:
             raise ValueError("T9 record id is out of range")
+        if cancel is not None:
+            cancel()
         return self._decode_record(rid)
 
     def clear_cache(self):
@@ -500,7 +562,7 @@ def default_resource_dir():
 
 
 def load_lexicon(language, mode="full", base_dir=None,
-                 max_cache_entries=DEFAULT_CACHE_ENTRIES):
+                 max_cache_entries=DEFAULT_CACHE_ENTRIES, yield_callback=None):
     """Open zh.t9 or en.t9 after validating header/language.
 
     base_dir=None prefers internal Flash VFS and falls back to SD only when
@@ -511,7 +573,13 @@ def load_lexicon(language, mode="full", base_dir=None,
     if base_dir is None:
         base_dir = default_resource_dir()
     separator = "" if base_dir.endswith("/") or base_dir.endswith("\\") else "/"
-    lex = T9Lexicon(base_dir + separator + language + ".t9", mode, max_cache_entries)
+    path = base_dir + separator + language + ".t9"
+    if yield_callback is None:
+        # Keep the original three-argument constructor contract for callers
+        # and test doubles which do not use cooperative yielding.
+        lex = T9Lexicon(path, mode, max_cache_entries)
+    else:
+        lex = T9Lexicon(path, mode, max_cache_entries, yield_callback)
     if lex.language != language:
         lex.close()
         raise ValueError("T9 file language does not match the requested language")

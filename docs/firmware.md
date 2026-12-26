@@ -110,3 +110,9 @@ python -m esptool --chip esp32s3 -p COMx -b 460800 write_flash --flash_mode dio 
 ```
 
 若使用 UF2：先让 ESP32-S3 进入 USB 下载模式，再把 `.uf2` 文件复制到出现的移动磁盘；本次没有采用该方式。
+
+## T9 工作线程固定到核心0（2026-12-26）
+
+- 运行时源码位于仓库外的 `E:\ESP\MicroPython`，保留此前 Windows/qstr 与 `ESPCalc_S3_N16R8` 本地改动；本轮只新增一处调度差异：`ports/esp32/mpthreadport.c` 在 `#if MICROPY_PY_THREAD` 后定义 `MP_THREAD_WORKER_COREID (0)`，`mp_thread_create_ex` 的 `xTaskCreatePinnedToCore` 最后参数从主任务的 `MP_TASK_COREID`（1）改为 worker 的 0。主 `mp_task` 仍在 core1。MicroPython 只启用一个共享 GIL，worker 仍周期性释放它；它不是双解释器并行执行。
+- 增量构建输出 `E:\ESP\MicroPython\ports\esp32\build-ESPCalc_S3_N16R8\micropython.bin` 为 1,757,920 B，SHA-256 `D2F916B3CE5CAFC0C2A761716B05AF7107C2C126DE553223031DD80B3AA7E742`，归档 [firmware-native-t9.bin](../build/t9_work/firmware-native-t9.bin) 同哈希；构建前旧运行镜像备份 [firmware-before-t9.bin](../build/t9_work/firmware-before-t9.bin) SHA-256 `52BB491972BAD09DFB12643B19E50A8677646CE8524118AAA3DDE359456B1FA9`。本地 Ninja 构建的 `mpthreadport.c.obj`、链接日志和反汇编见 [build-native-t9.log](../build/t9_work/build-native-t9.log)、[build-native-t9-image.log](../build/t9_work/build-native-t9-image.log)、[mpthreadport.disasm.txt](../build/t9_work/mpthreadport.disasm.txt)。
+- 新固件部署后，本轮 T9 的 warm1/warm2 更新只经 `tools/deploy_ui.py` 上传 Python，未再次改写固件槽。要复现第二核心行为必须使用含上述 pin 改动的固件；仓库内纯 Python 异步/取消/预热测试不依赖该外部源码树。

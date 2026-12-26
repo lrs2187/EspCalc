@@ -67,7 +67,7 @@ class MessageBoxView(ContentView):
             columns=(GridLength.star(), GridLength.star()), column_spacing=8,
             margin=(8, 0, 8, 8)), row=4)
         self.cancel_button = self.actions.add(Button(
-            cancel_label, style="default", icon="right", glyph="cancel",
+            cancel_label, style="default", icon="left", glyph="cancel",
             state="rest", action=self._cancel_action), column=0)
         self.confirm_button = self.actions.add(Button(
             confirm_label, style="primary", icon="right", glyph="check",

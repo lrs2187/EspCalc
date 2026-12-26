@@ -634,31 +634,37 @@ static void paint_button(ff_canvas *c, const ff_scene *s, const ff_node *n, cons
         text_color = (uint32_t)t->on_surface;
         opacity = 255;
     }
-    int32_t total = run_width(s, n->glyph_start, n->glyph_count);
-    int32_t tx;
-    /* The Regular16 label is centred in its own FILL frame (not in leftover
-     * space): 32..w-8 with a leading icon, 8..w-28 with a trailing one,
-     * 32..w-32 with both, and the whole pill without an icon. */
-    if (n->icon == FF_BUTTON_ICON_NONE) {
-        tx = x + (w - total + 1) / 2;
-    } else if (n->icon == FF_BUTTON_ICON_LEFT) {
+    /* Figma's nested Regular16 Text frame is FILLed along the horizontal
+     * axis, so its own alignment determines where the label sits:
+     *   None  x+8 .. x+w-8   CENTER
+     *   Left  x+32 .. x+w-8  LEFT (after the leading icon and 4 px gap)
+     *   Right x+8 .. x+w-32  RIGHT (before the trailing icon and 4 px gap)
+     *   Both  x+32 .. x+w-32 CENTER (between the two icons)
+     * Left and Right are flushed to their frame edges, not centred in the
+     * remaining space.  Use the frame alignment for all four variants. */
+    int32_t text_x = x + 8;
+    int32_t text_width = w - 16;
+    int32_t text_align = FF_ALIGN_CENTER;
+    if (n->icon == FF_BUTTON_ICON_LEFT) {
         /* draw_glyph_at adds xoff/yoff; pass the icon box origin. */
         if (n->glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->glyph_index], x + 8, y + 4, text_color, opacity);
-        tx = x + 32 + (w - 40 - total + 1) / 2;
+        text_x = x + 32;
+        text_width = w - 40;
+        text_align = FF_ALIGN_START;
     } else if (n->icon == FF_BUTTON_ICON_RIGHT) {
         if (n->glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->glyph_index], x + w - 28, y + 4, text_color, opacity);
-        tx = x + 8 + (w - 40 - total + 1) / 2;
+        text_width = w - 40;
+        text_align = FF_ALIGN_END;
     } else if (n->icon == FF_BUTTON_ICON_BOTH) {
         /* The Both variant uses two independent glyphs: settings at the
          * leading edge and arrow_right at the trailing edge in Figma. */
         if (n->glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->glyph_index], x + 8, y + 4, text_color, opacity);
         if (n->right_glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->right_glyph_index], x + w - 28, y + 4, text_color, opacity);
-        tx = x + 32 + (w - 64 - total + 1) / 2;
-    } else {
-        tx = x + (w - total + 1) / 2;
+        text_x = x + 32;
+        text_width = w - 64;
     }
-    draw_text_run(c, s, n->glyph_start, n->glyph_count, n->font_bias, tx, y + 3,
-                  text_color, opacity, FF_ALIGN_START, 0, 0);
+    draw_text_run(c, s, n->glyph_start, n->glyph_count, n->font_bias, text_x, y + 3,
+                  text_color, opacity, text_align, 1, text_width);
 }
 
 /* Rounded TextField: neutral-96 well, 20 px leading icon, Regular14 label

@@ -269,7 +269,7 @@ class DeviceShellTests(unittest.TestCase):
         for call in self.display.calls[2:]:
             _, x, y, width, height, data = call
             self.assertEqual(data, crop(expected, x, y, width, height))
-        self.assertEqual(sha(expected), '36c9be34cc15d082f3f2a1b7d0b1288b0dd79eac04589b4c520da47493778224')
+        self.assertEqual(sha(expected), '50d3179ff27e5f2e61dfbd3f80a14f8fe17e78f5016e0461a0313dd511b89470')
         self.assertEqual(app.focus_manager.focused.label.value, '主菜单')
 
         shell.dispose()

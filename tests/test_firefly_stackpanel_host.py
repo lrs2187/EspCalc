@@ -357,6 +357,8 @@ class MigratedViewLayoutTests(unittest.TestCase):
             self.assertEqual(box.actions.column_spacing.value, 8)
             self.assertEqual(box.actions.bounds, (8, 204, 304, 28))
             self.assertEqual(box.actions.children, [box.cancel_button, box.confirm_button])
+            self.assertEqual((box.cancel_button.icon, box.cancel_button.glyph), ("left", "cancel"))
+            self.assertEqual((box.confirm_button.icon, box.confirm_button.glyph), ("right", "check"))
             self.assertEqual(box.cancel_button.bounds, (8, 204, 148, 28))
             self.assertEqual(box.confirm_button.bounds, (164, 204, 148, 28))
         finally:

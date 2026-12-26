@@ -221,6 +221,58 @@ class NativeControlPaintTests(unittest.TestCase):
                     self.assertFalse(self.region_matches(both, right, ox, oy, 8, 4, 28, 24))
                     self.assertFalse(self.region_matches(both, left, ox, oy, 152, 4, 172, 24))
 
+    def test_button_label_ink_tracks_the_variant_text_frame(self):
+        def glyph_bounds(glyph):
+            width, height, xoff, yoff, _, mask = glyph[:6]
+            xs = [x for x in range(width) if any(mask[y * width + x] for y in range(height))]
+            ys = [y for y in range(height) if any(mask[y * width + x] for x in range(width))]
+            return xoff + min(xs), xoff + max(xs) + 1, yoff + min(ys), yoff + max(ys) + 1
+
+        def expected_ink(width, icon, row, glyphs):
+            # Figma's nested Text frame, not the full button width, drives the
+            # alignment: Left starts after the icon, Right ends before it.
+            frame_x, frame_width, alignment = {
+                'none': (8, width - 16, 'center'),
+                'left': (32, width - 40, 'left'),
+                'right': (8, width - 40, 'right'),
+                'both': (32, width - 64, 'center'),
+            }[icon]
+            run = glyphs[row[10]:row[10] + row[11]]
+            advance = sum(glyph[4] for glyph in run)
+            if alignment == 'left':
+                pen = frame_x
+            elif alignment == 'right':
+                pen = frame_x + frame_width - advance
+            else:
+                pen = frame_x + (frame_width - advance + 1) // 2
+            bounds = (10 ** 6, -1, 10 ** 6, -1)
+            for glyph in run:
+                left, right, top, bottom = glyph_bounds(glyph)
+                bounds = (min(bounds[0], pen + left), max(bounds[1], pen + right),
+                          min(bounds[2], top), max(bounds[3], bottom))
+                pen += glyph[4]
+            return bounds[0], bounds[1], bounds[2] + 3 + row[14], bounds[3] + 3 + row[14]
+
+        for width in (180, 304):
+            for style in ('default', 'primary'):
+                for icon in ('none', 'left', 'right', 'both'):
+                    glyph = None if icon == 'none' else ('arrow_right' if icon == 'right' else 'settings')
+                    for state in ('rest', 'focused', 'disabled'):
+                        with self.subTest(width=width, style=style, icon=icon, state=state):
+                            options = dict(width=width, style=style, icon=icon, state=state,
+                                           trailing_glyph='arrow_right', glyph=glyph)
+                            labelled = Button('Button', **options)
+                            row, glyphs, _ = compiled_row(labelled, KIND_BUTTON)
+                            ink = self.render(Button('Button', **options), width=width + 48)
+                            empty = self.render(Button('', **options), width=width + 48)
+                            points = [(x, y) for y in range(ink.height) for x in range(ink.width)
+                                      if self.pixel(ink, x, y) != self.pixel(empty, x, y)]
+                            actual = (min(x for x, _ in points) - 24,
+                                      max(x for x, _ in points) + 1 - 24,
+                                      min(y for _, y in points) - 12,
+                                      max(y for _, y in points) + 1 - 12)
+                            self.assertEqual(actual, expected_ink(width, icon, row, glyphs))
+
     def test_all_six_checkbox_variants_match_figma_geometry_and_tints(self):
         bg = theme.color('background')
         container, primary = theme.color('control_container'), theme.color('primary')

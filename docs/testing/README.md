@@ -1,5 +1,7 @@
 # EspCalc 外设实测总览
 
+> **归档提示（2026-12-26）**：下文 §7.14 以及更早的“最新实板”、旧 Runtime/整帧引擎路径和旧包链接均为历史证据。当前实现、主机测试与实板记录统一见 [Firefly 新架构](../firefly.md)。
+
 > 实测日期：2026-12-20 · 开发板：EspCalc / ESP32-S3-WROOM-1-N16R8（16 MB Flash、8 MB Octal PSRAM）
 > 最新实板（2026-12-20 §7.14）：运行镜像仍是 §7.13 重编的 `0.3.1-native-font` 固件（`ota_0`，`firmware-native-ttf-fix.bin` raw 1,752,160 B、SHA-256 `a3f78e79…2cc68`；padded 1,753,088 B、SHA-256 `b16e47bf…0974d7`，修复裁剪 mask stride）；**§7.14 未改 C/未重烧**，其上 Python/预烘 UI **33 文件/1,340,549 B** 与 Flash 新 `zh.t9` 40,059 条/1,711,088 B 已部署回读。硬复位后 `verify-board-editor-fuzzy.log` 真实 Runtime+原生/白盒 **26 golden 检查点 PASS**（EXE 有候选上屏/无候选换行、手选精确与模糊欢迎、晚安、20行 KEY8/14整页/跟随/边界、Ln、原生 backend/预烘/23键），再硬复位 `final-reset-capture.log` 恢复 live；备份 `ui-before-editor-fuzzy` 34 文件/1,317,546 B。主机 **13 套 233 项（230 通过、3 旧 Figma 参考跳过）**。详见 [Firefly UI §7.14](../design/firefly-ui.md#statusbar-theme-current)。
 > 串口：运行态 COM4（USB Serial/JTAG）；主机侧使用 ESP-IDF v5.5.2 的 Python 虚拟环境（含 pyserial）

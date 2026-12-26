@@ -5,7 +5,7 @@
 
 ## 1. 结果
 
-SD `/sd/fonts/` 现在有完整 EspCalc Sans 三份 TTF，逐份从板端读回整文件大小和 SHA-256，与仓库 `design/fonts/EspCalcSans/` 源文件完全一致。
+SD `/sd/fonts/` 现在有完整 EspCalc Sans 三份 TTF，逐份从板端读回整文件大小和 SHA-256，与仓库 `resources/fonts/EspCalcSans/` 源文件完全一致。
 
 | 文件 | 字节 | SHA-256（源文件与实板回读相同） | 传输 |
 | --- | ---: | --- | --- |

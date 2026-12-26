@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import native_host
 
-FONT_DIR = ROOT / "design" / "fonts" / "EspCalcSans"
+FONT_DIR = ROOT / "resources" / "fonts" / "EspCalcSans"
 FONT_PATHS = {
     "regular": FONT_DIR / "EspCalcSans-Regular.ttf",
     "medium": FONT_DIR / "EspCalcSans-Medium.ttf",
@@ -186,7 +186,7 @@ class NativeTTFHostTests(unittest.TestCase):
         # Fluent's near-rectangle holes have several on-curve vertices before
         # a quadratic corner.  Regression for a stale p0 that added a chord
         # from the contour start to the corner (visible slashes in apps).
-        icon_font = ROOT / 'fonts' / 'FluentSystemIcons-Regular.ttf'
+        icon_font = ROOT / 'resources' / 'fonts' / 'FluentSystemIcons' / 'FluentSystemIcons-Regular.ttf'
         data = icon_font.read_bytes()
         font = self.open_bytes(data)
         self.assertEqual(font.info(), (500, 500, 0, 0, 8800, 1))

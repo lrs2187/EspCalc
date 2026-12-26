@@ -15,17 +15,17 @@ env/
 # Build outputs, archives and logs are local/reproducible artifacts
 build/
 *.bin
-# Runtime Flash asset required by tools/deploy_ui.py; rebuild with tools/build_prebaked_han14.py.
-!src/firefly_ui/regular14.bin
+# Onboard prebaked Han asset required by tools/deploy_ui.py; rebuild with tools/build_prebaked_han16.py.
+!src/firefly/core/regular16.bin
 *.uf2
 *.elf
 *.map
 *.log
 *.zip
 
-# Generated desktop previews (regenerate with tools/preview.py)
+# Legacy desktop preview outputs (the old preview tool has been retired)
 design/ui/previews/
-# Local Figma screenshot exports; the logo's canonical build input is design/ui/assets/
+# Local Figma screenshot exports; the logo's canonical build input is src/assets/
 design/ui/references/
 
 # Local environment and credentials — never commit real Wi-Fi passwords

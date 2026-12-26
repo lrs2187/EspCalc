@@ -1,5 +1,7 @@
 # 软件架构与快应用约定
 
+> **归档提示（2026-12-26）**：下方 2026-12-20 §7.14 的进度、旧 Runtime/立即式整帧引擎与旧 `firefly_ui` 链接是历史设计记录。当前已落地的 retained/服务式架构与实板结果见 [Firefly 新架构](../firefly.md)；本文件仍保留目标与快应用约定。
+
 > 状态：原 v0.2 设计基线（第 1–2 节，2026-12-19 归档）保留为目标与约定，除已链接的实现/实测外并未全部完成。**当前实板（2026-12-20 §7.14 最新，[Firefly UI §7.14](firefly-ui.md#statusbar-theme-current)）**：ESP32-S3 `ota_0` 仍运行 §7.13 重编的 `0.3.1-native-font` 固件（裁剪 mask 紧 packed；§7.14 未改 C、未重烧），其上 **33 文件/1,340,549 B Python UI** 已上传回读，片上中文词库更新为 40,059 条/1,711,088 B；硬复位后实板 **26 golden 检查点 PASS** 并再次恢复 live。新 Button/TextField/InputSelect、通用 InputMethod/MessageBox、测试 Menu(主菜单)、Navigator/动态父标题、KEY9 Back/KEY10 OK/KEY52 EXE、24 px 浅色 StatusBar、11 原子→19 语义 Theme 均已实现。真实键盘 23/50 个已绑定角色，状态指示默认隐藏仅激活项显示；中英文均 ALPHA 数字多击选具体字母，中文经 `PinyinComposer` 默认按真实 `zh.t9` 精确词频→前向补全→一位近邻召回，最多 20 个可绘候选；OK/EXE 有候选接受并清组字留编辑器、无候选 EXE 换行/OK 保存询问，KEY8/14 整页并携带光标，其他编辑/方向键自动最小滚动，编辑器 Ln 为绝对视觉行，草稿最多 128 行/可见 6 行，Back先清组字、dirty才放弃确认。非数字 T9、无换位/整句语义/学习/选区/软键盘/长按连发；词库仍非完备；SD 旧词库副本未同步，默认读片上 Flash。统一事件层、快应用加载器、计算器/设置仍待实现。
 >
 > **验证与边界（2026-12-20 §7.14）**：主机 13 套 233 项（230 通过、3 旧 Figma 参考跳过），真实 C 主机与纯 Python 整帧/按键状态逐字节相符；实板 `verify-board-editor-fuzzy.log` 26 golden 点 PASS（含 EXE 上屏尼、再 EXE 无候选换行 Ln2、huanying/漏 g huanyin 欢迎首选、原因 yuan’yin、wanan 新词晚安、20 行整页/跟随/边界），另有原生 backend、23 键映射、预烘 regular16 白盒检查；随后硬复位 `HARD_RESET_CAPTURE_OK` 恢复 live。板测由 raw REPL 自动注入物理 KEY_ROLES/白盒 Runtime 驱动，不是人手实按/屏幕照片；RTC 仍 voltage-low `--:--`，无通用性能/稳定性承诺。§7.7–§7.13 为历史里程碑，§7.13 的 32 文件/1,316,897 B/23 检查点/12 套 212 项是上一轮记录。

@@ -18,7 +18,7 @@ if str(TOOLS) not in sys.path:
 from deploy_ui import RawRepl
 
 ROOT = TOOLS.parent
-SOURCE_DIR = ROOT / "design" / "fonts" / "EspCalcSans"
+SOURCE_DIR = ROOT / "resources" / "fonts" / "EspCalcSans"
 WEIGHTS = ("Regular", "Medium", "Bold")
 REMOTE_DIR = "/sd/fonts"
 

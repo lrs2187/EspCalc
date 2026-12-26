@@ -16,9 +16,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.path.isdir(r"C:\Windows\Fonts"):
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QKeyEvent, QPainterPath
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QFontInfo, QKeyEvent, QPainterPath
+from PySide6.QtWidgets import QApplication, QComboBox, QPushButton, QWidget
 
 from board_keys import gui, layout
 from board_keys.controller import ACTIVE, CONNECTING, DISCONNECTED, DISCONNECTING, RECOVERING, Event, SerialController
@@ -174,7 +174,7 @@ class StartupAndPortTests(GuiTestCase):
     def test_startup_lists_ports_without_opening_serial_and_all_50_keys_are_clickable(self):
         h = self.harness()
         app = h.app
-        self.assertEqual(app.windowTitle(), "EspCalc Board Keys — Serial Keypad")
+        self.assertEqual(app.windowTitle(), "EspCalc 串口按键工具")
         self.assertEqual(h.ctl.state, DISCONNECTED)
         self.assertEqual(h.board.open_attempts, 0)
         self.assertEqual(h.board.port_requests, [])
@@ -182,9 +182,9 @@ class StartupAndPortTests(GuiTestCase):
         self.assertEqual(app._selected_port(), "COM4")
         self.assertEqual(app._selected_baud(), 115200)
         self.assertEqual(app.baud_combo.currentText(), "115200")
-        self.assertEqual(h.status_main(), "DISCONNECTED")
+        self.assertEqual(h.status_main(), "未连接")
         self.assertEqual(h.tone(), "idle")
-        self.assertIn(gui.STATUS_PALETTES["idle"]["dot"], app.status_dot.styleSheet())
+        self.assertEqual(app.status_dot.styleSheet(), "")
         self.assertTrue(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_recover.isEnabled())
         self.assertTrue(app.btn_reset.isEnabled())
@@ -194,7 +194,7 @@ class StartupAndPortTests(GuiTestCase):
         self.assertTrue(app.baud_combo.isEnabled())
         self.assertEqual(h.send_log(), "")
         self.assertEqual(h.board_log(), "")
-        self.assertIn("TAP MODE", app.hint_label.text())
+        self.assertIn("点按模式", app.hint_label.text())
 
         # All 50 physical keys are real, enabled, visible buttons with the same
         # active appearance. Unbound keys are NOT disabled or dimmed.
@@ -210,32 +210,33 @@ class StartupAndPortTests(GuiTestCase):
             self.assertIn(tile.key_name, button.toolTip())
             self.assertEqual(h.fill(key), gui.KEY_ACTIVE, key)
             if key in app._role_by_key:
-                self.assertIn("bound key %s" % app._role_by_key[key], button.accessibleName())
+                self.assertIn("绑定按键 %s" % app._role_by_key[key], button.accessibleName())
             else:
-                self.assertIn("UNBOUND", button.accessibleName())
-                self.assertIn("still clickable", button.accessibleName())
+                self.assertIn("未绑定", button.accessibleName())
+                self.assertIn("仍可点击", button.accessibleName())
         self.assertEqual(sum(1 for tile in layout.TILES if tile.key in app._role_by_key), 23)
         self.assertEqual(len(app.catalog.unbound), 27)
-        self.assertIn("50 accessible keys", app.keypad.accessibleDescription())
-        self.assertIn("23 bound keys send their firmware roles", app.keypad.accessibleDescription())
-        self.assertIn("27 unbound keys are still clickable", app.keypad.accessibleDescription())
+        self.assertEqual(app.keypad.accessibleName(), "EspCalc 实体键盘")
+        self.assertIn("50 个可访问按键", app.keypad.accessibleDescription())
+        self.assertIn("23 个绑定按键发送各自的固件角色", app.keypad.accessibleDescription())
+        self.assertIn("27 个未绑定按键仍可点击", app.keypad.accessibleDescription())
 
         # KEY8/KEY14 are firmware-bound page keys even before the first connect.
-        for key, role, caption in ((8, "page_up", "page up"), (14, "page_down", "page down")):
+        for key, role, caption in ((8, "page_up", "上一页"), (14, "page_down", "下一页")):
             with self.subTest(key=key, role=role):
                 button = app.keypad.buttons[key]
                 self.assertTrue(button.isEnabled())
                 self.assertIn("KEY%d %s" % (key, caption), button.accessibleName())
-                self.assertIn("bound key %s" % role, button.accessibleName())
+                self.assertIn("绑定按键 %s" % role, button.accessibleName())
                 self.assertNotIn("UNBOUND", button.accessibleName())
-                self.assertIn("Bound role: %s" % role, button.toolTip())
+                self.assertIn("绑定角色：%s" % role, button.toolTip())
                 self.assertNotIn("UNBOUND", button.toolTip())
                 h.hover(key, True)
                 hint = app.hint_label.text()
                 self.assertIn("KEY%d" % key, hint)
                 self.assertIn(role, hint)
-                self.assertIn("hotkey %s" % ("PageUp" if key == 8 else "PageDown"), hint)
-                self.assertIn("D + U %s (bound key)" % role, hint)
+                self.assertIn("快捷键 %s" % ("PageUp" if key == 8 else "PageDown"), hint)
+                self.assertIn("D + U %s（绑定按键）" % role, hint)
                 self.assertNotIn("UNBOUND", hint)
                 self.assertEqual(h.fill(key), gui.KEY_HOVER)
                 h.hover(key, False)
@@ -254,7 +255,7 @@ class StartupAndPortTests(GuiTestCase):
         self.assertIn("page_up (KEY8) not sent: not connected", h.send_log())
         self.assertIn("page_down (KEY14) not sent: not connected", h.send_log())
         self.assertNotIn("KEY8 (菜单, UNBOUND)", h.send_log())
-        self.assertIn("Not connected", app.hint_label.text())
+        self.assertIn("尚未连接", app.hint_label.text())
         self.assertTrue(app.btn_connect.isEnabled())
 
     def test_refresh_preserves_listed_selection_and_reselects_when_missing(self):
@@ -271,7 +272,7 @@ class StartupAndPortTests(GuiTestCase):
         h.ports[:] = [gui.PortOption("COM8", "USB Serial", "USB VID:PID=303A:1001")]
         app._on_refresh()
         self.assertEqual(app._selected_port(), "COM3")
-        self.assertEqual(app.port_combo.currentText(), "COM3 (not listed)")
+        self.assertEqual(app.port_combo.currentText(), "COM3（未列出）")
         app.refresh_ports(keep_selection=False)
         self.assertEqual(app._selected_port(), "COM8")
         self.assertEqual(app._selected_baud(), 115200)
@@ -284,10 +285,10 @@ class StartupAndPortTests(GuiTestCase):
         self.assertIn("Could not list serial ports: access denied (fake)", h.send_log())
         self.assertIn("--port COMx", h.send_log())
         self.assertEqual(app._selected_port(), "COM4")
-        self.assertEqual(app.port_combo.currentText(), "COM4 (not listed)")
+        self.assertEqual(app.port_combo.currentText(), "COM4（未列出）")
         self.assertTrue(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_refresh.isEnabled())
-        self.assertEqual(h.status_main(), "DISCONNECTED")
+        self.assertEqual(h.status_main(), "未连接")
         self.assertEqual(h.board.open_attempts, 0)
 
 
@@ -300,14 +301,14 @@ class ActiveSessionTests(GuiTestCase):
         self.assertEqual(h.board.port_requests, [("COM4", 115200)])
         self.assertEqual(len(h.handles), 1)
         self.assertTrue(h.handles[0].is_open)
-        self.assertEqual(h.status_main(), "CONNECTED · BRIDGE ACTIVE")
+        self.assertEqual(h.status_main(), "已连接 · 桥接运行中")
         self.assertEqual(h.tone(), "ok")
-        self.assertIn(gui.STATUS_PALETTES["ok"]["dot"], app.status_dot.styleSheet())
-        self.assertIn("COM4 @ 115200 baud", h.status_sub())
+        self.assertEqual(app.status_dot.styleSheet(), "")
+        self.assertIn("COM4 @ 115200 波特率", h.status_sub())
         self.assertIn("RTT", h.status_sub())
         self.assertFalse(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_disconnect.isEnabled())
-        self.assertEqual(app.btn_disconnect.text(), "Disconnect")
+        self.assertEqual(app.btn_disconnect.text(), "断开")
         self.assertFalse(app.btn_recover.isEnabled())
         self.assertFalse(app.btn_reset.isEnabled())
         self.assertFalse(app.btn_refresh.isEnabled())
@@ -345,8 +346,8 @@ class ActiveSessionTests(GuiTestCase):
         self.assertIsNone(h.ctl.held_role)
         self.assertIsNone(h.ctl.held_key)
         self.assertIsNone(h.board.bridge.held)
-        self.assertIn("Held: none", h.app.held_label.text())
-        self.assertIn("D/U role path", h.app.hint_label.text())
+        self.assertIn("已按住：无", h.app.held_label.text())
+        self.assertIn("D/U 角色路径", h.app.hint_label.text())
 
     def test_every_one_of_the_23_bound_keys_is_clickable_acknowledged_and_reaches_ui(self):
         h = self.harness()
@@ -365,7 +366,7 @@ class ActiveSessionTests(GuiTestCase):
             self.assertIsNone(h.ctl.held_role, spec.key)
             self.assertIn("%s (%s)" % (spec.role, spec.key_name), app.hint_label.text())
             if spec.key in (8, 14):
-                self.assertIn("D/U role path", app.hint_label.text())
+                self.assertIn("D/U 角色路径", app.hint_label.text())
         self.assertRegex(h.send_log(), r"TX\s+#\d+\s+D page_up")
         self.assertRegex(h.send_log(), r"TX\s+#\d+\s+D page_down")
         self.assertRegex(h.send_log(), r"ACK #\d+  OK  down  page_up")
@@ -396,8 +397,8 @@ class ActiveSessionTests(GuiTestCase):
         for physical in unbound:
             button = app.keypad.buttons[physical.key]
             self.assertTrue(button.isEnabled(), physical.key)
-            self.assertIn("still clickable", button.accessibleName())
-            self.assertIn("Firmware role: none (UNBOUND)", button.toolTip())
+            self.assertIn("仍可点击", button.accessibleName())
+            self.assertIn("固件角色：无（未绑定）", button.toolTip())
             self.assertIn("HOME_KEY_IGNORED", button.toolTip())
             h.click(physical.key)
             h.pump(0.08)
@@ -413,7 +414,7 @@ class ActiveSessionTests(GuiTestCase):
             self.assertIsNone(h.board.bridge.held)
             self.assertIsNone(h.ctl.held_key)
             self.assertIsNone(h.ctl.held_role)
-            self.assertIn("Held: none", app.held_label.text())
+            self.assertIn("已按住：无", app.held_label.text())
         raw = bytes(h.board.raw_host_bytes[mark:])
         for physical in unbound:
             self.assertRegex(raw, rb"K \d+ down KEY" + str(physical.key).encode() +
@@ -426,8 +427,8 @@ class ActiveSessionTests(GuiTestCase):
         self.assertEqual(h.send_log().count("was delivered to the firmware"), 27)
         self.assertNotIn("HOME_KEY_IGNORED key=KEY8 ", h.board_log())
         self.assertNotIn("HOME_KEY_IGNORED key=KEY14 ", h.board_log())
-        self.assertIn("UNBOUND", app.hint_label.text())
-        self.assertIn("no UI action", app.hint_label.text())
+        self.assertIn("未绑定", app.hint_label.text())
+        self.assertIn("不会触发界面动作", app.hint_label.text())
 
     def test_rapid_six_click_pinyin_sequence_stays_accepted_when_acks_interleave(self):
         h = self.harness()
@@ -474,7 +475,7 @@ class ActiveSessionTests(GuiTestCase):
         h.hover(41, True)  # unbound × key: still gets a clear clickable hint
         hint = app.hint_label.text()
         self.assertIn("KEY41", hint)
-        self.assertIn("UNBOUND (role=None)", hint)
+        self.assertIn("未绑定（role=None）", hint)
         self.assertIn("HOME_KEY_IGNORED", hint)
         self.assertIn("·  ×", hint)
         self.assertEqual(h.fill(41), gui.KEY_HOVER)
@@ -482,7 +483,7 @@ class ActiveSessionTests(GuiTestCase):
 
         app.set_mode("hold")
         self.assertEqual(app.mode, "hold")
-        self.assertIn("HOLD MODE", app.hint_label.text())
+        self.assertIn("按住模式", app.hint_label.text())
         self.assertTrue(app.btn_mode_hold.isChecked())
         self.assertFalse(app.btn_mode_tap.isChecked())
         button = app.keypad.buttons[3]  # KEY3, shift
@@ -491,7 +492,7 @@ class ActiveSessionTests(GuiTestCase):
         h.pump(0.08)
         self.assertEqual(h.ctl.held_role, "shift")
         self.assertEqual(h.board.bridge.held, "shift")
-        self.assertEqual(app.held_label.text(), "Held: shift")
+        self.assertEqual(app.held_label.text(), "已按住：shift")
         self.assertEqual(h.fill(3), gui.KEY_PRESSED)
         self.assertIn("OK  down  shift  held=shift", h.send_log())
         self.assertTrue(app.btn_release.isEnabled())
@@ -500,7 +501,7 @@ class ActiveSessionTests(GuiTestCase):
         h.pump(0.08)
         self.assertIsNone(h.ctl.held_role)
         self.assertIsNone(h.board.bridge.held)
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertEqual(app.held_label.text(), "已按住：无")
         self.assertEqual(h.fill(3), gui.KEY_ACTIVE)
         self.assertRegex(h.send_log(), r"ACK #\d+  OK  up  shift  held=none")
         self.assertIn(b"D 1 shift\nU 2 shift\n", bytes(h.board.raw_host_bytes))
@@ -523,7 +524,7 @@ class ActiveSessionTests(GuiTestCase):
         self.assertEqual(h.ctl.held_key, 7)
         self.assertIsNone(h.ctl.held_role)
         self.assertEqual(h.board.bridge.held, "KEY7")
-        self.assertEqual(app.held_label.text(), "Held: KEY7")
+        self.assertEqual(app.held_label.text(), "已按住：KEY7")
         self.assertEqual(h.fill(7), gui.KEY_PRESSED)
         self.assertIn("TX   #1  K down KEY7  role=none  UNBOUND", h.send_log())
         self.assertRegex(h.send_log(), r"ACK #1  OK  kdown  KEY7  role=none  UNBOUND  held=KEY7")
@@ -538,7 +539,7 @@ class ActiveSessionTests(GuiTestCase):
         h.pump(0.08)
         self.assertIsNone(h.ctl.held_key)
         self.assertIsNone(h.board.bridge.held)
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertEqual(app.held_label.text(), "已按住：无")
         self.assertEqual(h.fill(7), gui.KEY_ACTIVE)
         self.assertIn("TX   #2  K up KEY7  role=none  UNBOUND", h.send_log())
         self.assertRegex(h.send_log(), r"ACK #\d+  OK  kup  KEY7  role=none  UNBOUND  held=none")
@@ -554,7 +555,7 @@ class ActiveSessionTests(GuiTestCase):
         self.assertTrue(h.key(Qt.Key.Key_5, autorepeat=False))
         h.pump(0.08)
         self.assertEqual(h.board.bridge.held, "digit5")
-        self.assertEqual(app.held_label.text(), "Held: digit5")
+        self.assertEqual(app.held_label.text(), "已按住：digit5")
         self.assertEqual(len(re.findall(r"TX   #\d+  D ", h.send_log())), 1)
         # Auto-repeat while the key stays physically down must not queue another tap.
         self.assertTrue(h.key(Qt.Key.Key_5, autorepeat=True))
@@ -572,12 +573,12 @@ class ActiveSessionTests(GuiTestCase):
         h.pump(0.08)
         self.assertEqual(h.board.bridge.held, "alpha")
         self.assertEqual(h.fill(4), gui.KEY_PRESSED)
-        self.assertEqual(app.held_label.text(), "Held: alpha")
+        self.assertEqual(app.held_label.text(), "已按住：alpha")
         app._on_release_all()
         h.pump(0.08)
         self.assertIsNone(h.board.bridge.held)
         self.assertIsNone(h.ctl.held_role)
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertEqual(app.held_label.text(), "已按住：无")
         self.assertEqual(h.fill(4), gui.KEY_ACTIVE)
         self.assertIn("OK  release  released=alpha", h.send_log())
         # A real release after Release all is harmless.
@@ -622,14 +623,14 @@ class ActiveSessionTests(GuiTestCase):
         app._on_tile_pressed(layout.TILES_BY_KEY[44], "pointer")  # KEY44 digit2
         h.pump(0.08)
         self.assertEqual(h.board.bridge.held, "digit2")
-        self.assertEqual(app.held_label.text(), "Held: digit2")
+        self.assertEqual(app.held_label.text(), "已按住：digit2")
         app.set_mode("tap")
         h.pump(0.08)
         self.assertIsNone(h.board.bridge.held)
         self.assertIsNone(h.ctl.held_role)
         self.assertIn("OK  release  released=digit2", h.send_log())
-        self.assertIn("TAP MODE", app.hint_label.text())
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertIn("点按模式", app.hint_label.text())
+        self.assertEqual(app.held_label.text(), "已按住：无")
 
         app.set_mode("hold")
         app._on_tile_pressed(layout.TILES_BY_KEY[45], "pointer")  # digit3
@@ -639,7 +640,7 @@ class ActiveSessionTests(GuiTestCase):
         h.pump(0.08)
         self.assertIsNone(h.board.bridge.held)
         self.assertIsNone(h.ctl.held_role)
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertEqual(app.held_label.text(), "已按住：无")
         self.assertIn("OK  release  released=digit3", h.send_log())
 
         # Unbound hold is also released on focus loss (K up).
@@ -647,12 +648,12 @@ class ActiveSessionTests(GuiTestCase):
         app._on_tile_pressed(layout.TILES_BY_KEY[15], "pointer")  # unbound blank physical key
         h.pump(0.08)
         self.assertEqual(h.board.bridge.held, "KEY15")
-        self.assertEqual(app.held_label.text(), "Held: KEY15")
+        self.assertEqual(app.held_label.text(), "已按住：KEY15")
         app._on_focus_out()
         h.pump(0.08)
         self.assertIsNone(h.board.bridge.held)
         self.assertIsNone(h.ctl.held_key)
-        self.assertEqual(app.held_label.text(), "Held: none")
+        self.assertEqual(app.held_label.text(), "已按住：无")
         # Focus loss uses the protocol's single safe Release-all command R,
         # which lifts whichever token (role or physical KEYn) the bridge holds.
         self.assertIn("TX   #7  R", h.send_log())
@@ -701,7 +702,7 @@ class ShutdownTests(GuiTestCase):
         self.assertEqual(h.board.bridge.held, "shift")
         app._on_disconnect()
         self.assertEqual(h.ctl.state, DISCONNECTING)
-        self.assertEqual(h.status_main(), "DISCONNECTING · RESTORING UI")
+        self.assertEqual(h.status_main(), "正在断开 · 恢复界面")
         self.assertEqual(h.tone(), "warn")
         self.assertFalse(app.btn_disconnect.isEnabled())
         self.assertFalse(app.btn_connect.isEnabled())
@@ -718,10 +719,10 @@ class ShutdownTests(GuiTestCase):
         self.assertFalse(h.handles[0].is_open)
         self.assertEqual(h.handles[0].closed_calls, 1)
         self.assertEqual(h.board.open_attempts, 1)
-        self.assertEqual(h.status_main(), "DISCONNECTED · UI RESTORED")
+        self.assertEqual(h.status_main(), "已断开 · 界面已恢复")
         self.assertEqual(h.tone(), "ok")
-        self.assertIn(gui.STATUS_PALETTES["ok"]["dot"], app.status_dot.styleSheet())
-        self.assertIn("Port released and free", h.status_sub())
+        self.assertEqual(app.status_dot.styleSheet(), "")
+        self.assertIn("串口已释放且可用", h.status_sub())
         self.assertIn("Disconnected - firmware UI restored; serial port released.", send)
         self.assertTrue(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_recover.isEnabled())
@@ -765,8 +766,8 @@ class ShutdownTests(GuiTestCase):
         app._on_close()
         self.assertTrue(app._closing)
         self.assertFalse(app._closed)
-        self.assertIn("CLOSING", h.status_main())
-        self.assertIn("RELEASING PORT", h.status_main())
+        self.assertIn("正在关闭", h.status_main())
+        self.assertIn("正在释放串口", h.status_main())
         h.drive_close()
         self.assertTrue(app._closed)
         self.assertEqual(h.ctl.state, DISCONNECTED)
@@ -809,18 +810,18 @@ class FailureAndRecoveryTests(GuiTestCase):
         h.board.script_fails = True
         app._on_connect()
         self.assertEqual(h.ctl.state, CONNECTING)
-        self.assertEqual(h.status_main(), "CONNECTING · RAM BRIDGE")
+        self.assertEqual(h.status_main(), "正在连接 · 加载 RAM 桥接")
         self.assertEqual(h.tone(), "warn")
         self.assertFalse(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_disconnect.isEnabled())
-        self.assertEqual(app.btn_disconnect.text(), "Cancel")
+        self.assertEqual(app.btn_disconnect.text(), "取消")
         self.assertTrue(h.drive_until(lambda: h.ctl.state == DISCONNECTED, max_seconds=15))
         app._sync_controls()
-        self.assertEqual(h.status_main(), "DISCONNECTED · ATTENTION")
+        self.assertEqual(h.status_main(), "已断开 · 需要处理")
         self.assertEqual(h.tone(), "bad")
-        self.assertIn(gui.STATUS_PALETTES["bad"]["dot"], app.status_dot.styleSheet())
-        self.assertIn("Port released", h.status_sub())
-        self.assertIn("Connect to retry", h.status_sub())
+        self.assertEqual(app.status_dot.styleSheet(), "")
+        self.assertIn("串口已释放", h.status_sub())
+        self.assertIn("点击“连接”重试", h.status_sub())
         self.assertTrue(app.btn_connect.isEnabled())
         self.assertTrue(app.btn_recover.isEnabled())
         self.assertTrue(app.btn_reset.isEnabled())
@@ -839,7 +840,7 @@ class FailureAndRecoveryTests(GuiTestCase):
         app._on_connect()
         self.assertTrue(h.drive_until(lambda: h.ctl.state == ACTIVE, max_seconds=20))
         app._sync_controls()
-        self.assertEqual(h.status_main(), "CONNECTED · BRIDGE ACTIVE")
+        self.assertEqual(h.status_main(), "已连接 · 桥接运行中")
         self.assertEqual(h.tone(), "ok")
         self.assertEqual(len(h.handles), 2)
         self.assertFalse(h.handles[0].is_open)
@@ -861,10 +862,10 @@ class FailureAndRecoveryTests(GuiTestCase):
         h.pump(0.10)
         app._sync_controls()
         self.assertEqual(h.ctl.state, DISCONNECTED)
-        self.assertEqual(h.status_main(), "DISCONNECTED · ATTENTION")
+        self.assertEqual(h.status_main(), "已断开 · 需要处理")
         self.assertEqual(h.tone(), "bad")
         self.assertIn("Serial I/O error on COM4", h.send_log())
-        self.assertIn("Connect to retry", h.status_sub())
+        self.assertIn("点击“连接”重试", h.status_sub())
         self.assertFalse(h.handles[0].is_open)
         self.assertGreaterEqual(h.handles[0].closed_calls, 1)
         self.assertTrue(app.btn_connect.isEnabled())
@@ -879,7 +880,7 @@ class FailureAndRecoveryTests(GuiTestCase):
         self.assertFalse(h.handles[0].is_open)
         self.assertTrue(h.handles[1].is_open)
         self.assertEqual(h.board.open_attempts, 2)
-        self.assertEqual(h.status_main(), "CONNECTED · BRIDGE ACTIVE")
+        self.assertEqual(h.status_main(), "已连接 · 桥接运行中")
         h.click(35)  # digit9
         h.pump(0.08)
         self.assertIn("UI_KEY key=KEY35 role=digit9", h.board_log())
@@ -890,7 +891,7 @@ class FailureAndRecoveryTests(GuiTestCase):
         app = h.app
         app._on_recover()
         self.assertEqual(h.ctl.state, RECOVERING)
-        self.assertEqual(h.status_main(), "RECOVERING · WAITING FOR UI")
+        self.assertEqual(h.status_main(), "正在恢复 · 等待界面")
         self.assertEqual(h.tone(), "warn")
         self.assertFalse(app.btn_connect.isEnabled())
         self.assertFalse(app.btn_recover.isEnabled())
@@ -901,7 +902,7 @@ class FailureAndRecoveryTests(GuiTestCase):
         self.assertEqual(h.board.open_attempts, 1)
         self.assertGreaterEqual(len(h.handles), 1)
         self.assertTrue(all(not handle.is_open for handle in h.handles))
-        self.assertEqual(h.status_main(), "DISCONNECTED · UI RESTORED")
+        self.assertEqual(h.status_main(), "已断开 · 界面已恢复")
         self.assertEqual(h.tone(), "ok")
         self.assertIn("Recovery complete - normal firmware UI observed", h.send_log())
         self.assertTrue(app.btn_connect.isEnabled())
@@ -913,13 +914,13 @@ class FailureAndRecoveryTests(GuiTestCase):
         app = h.app
         app._on_hard_reset()
         self.assertEqual(h.ctl.state, RECOVERING)
-        self.assertEqual(h.status_main(), "RECOVERING · WAITING FOR UI")
+        self.assertEqual(h.status_main(), "正在恢复 · 等待界面")
         self.assertFalse(app.btn_connect.isEnabled())
         # Reproduce a raw-REPL traceback seen while Ctrl-C interrupts the UI.
         # It styles the hint as an error, but the final OK state must clear it.
         app._on_controller_event(Event("device", "Traceback (most recent call last):", {"level": "error"}))
-        self.assertIn("Firmware error", app.hint_label.text())
-        self.assertIn(gui.HINT_COLOURS["error"], app.hint_label.styleSheet())
+        self.assertIn("固件错误", app.hint_label.text())
+        self.assertEqual(app.hint_label.property("tone"), "error")
         self.assertTrue(h.drive_until(lambda: h.ctl.state == DISCONNECTED, max_seconds=30))
         app._sync_controls()
         self.assertEqual(h.board.hard_reset_count, 1)
@@ -931,15 +932,102 @@ class FailureAndRecoveryTests(GuiTestCase):
         self.assertGreaterEqual(h.board.open_attempts, len(h.handles))
         self.assertGreaterEqual(h.board.open_attempts, 2)
         self.assertEqual(h.board.state, "normal")
-        self.assertEqual(h.status_main(), "DISCONNECTED · UI RESTORED")
+        self.assertEqual(h.status_main(), "已断开 · 界面已恢复")
         self.assertEqual(h.tone(), "ok")
         send = h.send_log()
         self.assertIn("requesting machine.reset()", send)
         self.assertIn("Serial port reopened", send)
         self.assertIn("Hard reset complete - normal firmware UI observed; serial port released.", send)
         self.assertEqual(app.hint_label.text(), app._default_hint())
-        self.assertIn(gui.HINT_COLOURS["muted"], app.hint_label.styleSheet())
+        self.assertEqual(app.hint_label.property("tone"), "muted")
         self.assertTrue(app.btn_connect.isEnabled())
+
+
+class VisualDesignTests(GuiTestCase):
+    def test_keypad_keeps_figma_palette_while_chrome_uses_native_widgets(self):
+        h = self.harness()
+        app = h.app
+        self.assertEqual((gui.PANEL, gui.FRAME), ("#5A5A5A", "#5A5A5A"))
+        self.assertEqual((gui.KEY_ACTIVE, gui.KEY_GLYPH, gui.KEY_CAPTION), ("#8E8E93", "#FFFFFF", "#FFFFFF"))
+        self.assertEqual((gui.KEY_HOVER, gui.KEY_PRESSED), ("#A0A0A5", "#454548"))
+        for tile in layout.TILES:
+            self.assertEqual(app.keypad.tile_fill(tile), gui.KEY_ACTIVE, tile.key)
+
+        # No hand-written theme: every widget, including the window, uses the
+        # active QPA style and palette; only the keypad paints itself.
+        self.assertIs(type(app.port_combo), QComboBox)
+        self.assertIs(type(app.baud_combo), QComboBox)
+        self.assertFalse(hasattr(gui, "MaterialComboBox"))
+        self.assertEqual(app.styleSheet(), "")
+        for widget in [app, *app.findChildren(QWidget)]:
+            self.assertEqual(widget.styleSheet(), "", widget.objectName() or type(widget).__name__)
+        buttons = [w for w in app.findChildren(QPushButton) if w is not app.keypad]
+        self.assertTrue(buttons)
+        for button in buttons:
+            self.assertFalse(button.property("look"), button.objectName())
+        self.assertEqual(app.hint_label.property("tone"), "muted")
+
+    def test_status_and_hint_feedback_is_plain_native_text(self):
+        h = self.harness()
+        app = h.app
+        self.assertEqual(app.status_pill.property("tone"), "idle")
+        self.assertEqual(app.status_dot.text(), "●")
+        self.assertEqual(app.status_dot.styleSheet(), "")
+        app._set_hint("错误示例", "error")
+        self.assertEqual(app.hint_label.property("tone"), "error")
+        self.assertEqual(app.hint_label.styleSheet(), "")
+        self.assertEqual(app.hint_label.toolTip(), "错误示例")
+        self.assertFalse(hasattr(app, "hint_icon"))
+
+    def test_logs_keep_coloured_reports_as_plain_text(self):
+        h = self.harness()
+        app = h.app
+        with mock.patch.object(app.board_log, "appendHtml", side_effect=AssertionError("rich text is not native plain text")):
+            app._append_to_text(app.board_log, "首行 <原样>", "dev_ui")
+            app._append_to_text(app.board_log, "第二行", "dev_error")
+        self.assertEqual(app.board_log.toPlainText(), "首行 <原样>\n第二行")
+
+    def test_log_panes_resolve_maple_mono_nf_cn_at_nine_points(self):
+        h = self.harness()
+        self.assertTrue(gui._ensure_log_font())
+        for edit in (h.app.board_log, h.app.send_log):
+            self.assertEqual(edit.font().pointSize(), 9)
+            info = QFontInfo(edit.font())
+            self.assertEqual(info.family(), gui.LOG_FONT_FAMILY)
+            self.assertEqual(info.styleName(), "Regular")
+
+
+class WindowPlacementTests(GuiTestCase):
+    def test_run_centers_the_realized_window_on_the_available_screen(self):
+        h = self.harness()
+        app = h.app
+        observed = {}
+
+        def record_then_close():
+            try:
+                observed["visible"] = app.isVisible()
+                observed["frame"] = app.frameGeometry()
+                observed["available"] = app.screen().availableGeometry()
+            finally:
+                app._on_close()
+
+        timer = QTimer(app)
+        timer.setSingleShot(True)
+        timer.timeout.connect(record_then_close)
+        timer.start(0)
+        try:
+            self.assertEqual(app.run(), 0)
+        finally:
+            timer.stop()
+            app.hide()
+
+        self.assertTrue(observed["visible"])
+        frame = observed["frame"]
+        available = observed["available"]
+        # The frame (not just the client area) is centered in the usable screen.
+        # A few pixels of tolerance cover screen rounding and QPA frame margins.
+        self.assertLessEqual(abs(frame.center().x() - available.center().x()), 4)
+        self.assertLessEqual(abs(frame.center().y() - available.center().y()), 4)
 
 
 if __name__ == "__main__":

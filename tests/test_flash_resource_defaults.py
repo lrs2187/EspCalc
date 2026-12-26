@@ -7,7 +7,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from firefly_ui import fonts
+from firefly.core import font as fonts
 
 # core/__init__.py touches board-only display code; load this pure module by path.
 _spec = importlib.util.spec_from_file_location("flash_defaults_t9", ROOT / "src" / "core" / "t9.py")

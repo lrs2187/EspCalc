@@ -1,9 +1,9 @@
 """PySide6 desktop key console for EspCalc's RAM-only serial key bridge.
 
 Serial I/O and protocol handling live in controller.py.  This module is only the
-desktop presentation layer: it paints a reference-styled keypad, turns all 50
-physical keys into real accessible QAbstractButtons, and renders controller
-events in two log panes.
+desktop presentation layer: QPA paints native system widgets around the custom
+physical-keypad canvas, turns all 50 physical keys into real accessible
+QAbstractButtons, and appends controller events to two Maple Mono log panes.
 
 Bound keys (23, including the KEY8 page_up and KEY14 page_down scroll keys) are
 sent with the firmware-facing role commands D/U.  Unbound keys (27) are NOT
@@ -14,8 +14,8 @@ UI action.  The binding table comes from src/core/keyboard.py, not this docstrin
 """
 from __future__ import annotations
 
-import html
 import math
+import os
 import re
 import sys
 import time
@@ -23,11 +23,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox,
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy,
-    QTextEdit, QVBoxLayout, QWidget,
+    QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+    QSizePolicy, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from . import __version__
@@ -38,105 +38,50 @@ from .controller import (
 )
 from .protocol import BAUD_CHOICES, DEFAULT_BAUD, DEFAULT_PORT
 
-# --------------------------------------------------------------------------- palette
-APP_BG = "#101114"
-SURFACE = "#181b20"
-BORDER = "#2b303a"
-TEXT = "#f1f4f8"
-MUTED = "#8b95a5"
-FAINT = "#5d6879"
-LOG_BG = "#0b0d11"
-ACCENT = "#3b78f4"
-SUCCESS = "#62e3a5"
-WARNING = "#f2b84b"
-DANGER = "#ff8080"
+# Keypad: colours sampled from the Figma Board mock.  All surrounding widgets
+# use QPA's untouched system style, palette and font.  Hover is a lighter tonal
+# step; a pressed or held key sinks to a deeper graphite so even an unlabelled
+# key gives clear feedback.
+PANEL = "#5A5A5A"
+FRAME = "#5A5A5A"
+KEY_ACTIVE = "#8E8E93"
+KEY_HOVER = "#A0A0A5"
+KEY_PRESSED = "#454548"
+KEY_GLYPH = "#FFFFFF"
+KEY_CAPTION = "#FFFFFF"
+KEY_FOCUS = "#FFFFFF"
 
-# Keypad colours sampled from the user's reference image.
-PANEL = "#55585e"
-FRAME = "#040506"
-KEY_ACTIVE = "#8e8e93"
-KEY_HOVER = "#a4a4aa"
-KEY_PRESSED = "#3f83ff"
-KEY_GLYPH = "#ffffff"
-KEY_CAPTION = "#f7f7f9"
-KEY_FOCUS = "#d7e6ff"
+#: Monospace family used by both log panes (the UI chrome stays in the sans stack).
+LOG_FONT_FAMILY = "Maple Mono NF CN"
+_LOG_FONT_FILENAME = "MapleMono-NF-CN-Regular.ttf"
+_log_font_ready: bool | None = None
 
-STATUS_PALETTES = {
-    "idle": {"bg": "#1a2028", "border": "#2a323e", "dot": "#7c899c", "main": "#c9d2df", "sub": "#8b98ab"},
-    "ok": {"bg": "#11261f", "border": "#205040", "dot": "#62e3a5", "main": "#a6f2ce", "sub": "#82bda6"},
-    "warn": {"bg": "#292317", "border": "#564627", "dot": "#f2b84b", "main": "#ffd88b", "sub": "#c6ac78"},
-    "bad": {"bg": "#2c191c", "border": "#5d2c34", "dot": "#ff8080", "main": "#ffb4b4", "sub": "#d59aa0"},
-}
 
-LOG_COLORS = {
-    "dev_info": "#aeb8c7", "dev_marker": "#8fd7ff", "dev_ui": "#a6e3a1",
-    "dev_error": "#ff7b86", "dev_ignored": "#ffcc66",
-    "send_tx": "#7cc4ff", "send_ok": "#65e6a5", "send_fail": "#ff7b86",
-    "send_info": "#b7c0ce", "send_warn": "#ffcc66",
-    "state_ok": "#65e6a5", "state_fail": "#ff7b86", "state_info": "#e8c77d",
-}
-
-#: Seconds the GUI waits for graceful disconnect + Ctrl-D recovery on window close.
-HINT_COLOURS = {"muted": MUTED, "active": "#c8d4e5", "unbound": "#ffd27a", "error": "#ff9a9a"}
+def _ensure_log_font() -> bool:
+    """Register the per-user Maple Mono NF CN file when Qt's font dir misses it."""
+    global _log_font_ready
+    if _log_font_ready is not None:
+        return _log_font_ready
+    if LOG_FONT_FAMILY in QFontDatabase.families():
+        _log_font_ready = True
+        return True
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+    for directory in (os.path.join(local, "Microsoft", "Windows", "Fonts"), os.path.join(windir, "Fonts")):
+        path = os.path.join(directory, _LOG_FONT_FILENAME)
+        if not os.path.isfile(path):
+            continue
+        font_id = QFontDatabase.addApplicationFont(path)
+        if font_id >= 0 and LOG_FONT_FAMILY in QFontDatabase.applicationFontFamilies(font_id):
+            _log_font_ready = True
+            return True
+    _log_font_ready = LOG_FONT_FAMILY in QFontDatabase.families()
+    return _log_font_ready
 
 #: Seconds the GUI waits for graceful disconnect + Ctrl-D recovery on window close.
 CLOSE_GRACE_SECONDS = 6.0
 TICK_MS = 20
 MAX_LOG_LINES = 4000
-
-STYLESHEET = """
-QWidget { color: #f1f4f8; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; font-size: 13px; }
-QWidget#boardKeysApp { background-color: #101114; }
-QFrame#card { background-color: #181b20; border: 1px solid #2b303a; border-radius: 10px; }
-QLabel { background: transparent; border: none; }
-QLabel#logo { background-color: #2f6ff2; color: #ffffff; border-radius: 12px; font-size: 19px; font-weight: 700; }
-QLabel#appTitle { font-size: 22px; font-weight: 700; color: #f1f4f8; }
-QLabel#subtitle { font-size: 11px; color: #8b95a5; }
-QLabel#fieldLabel { font-size: 10px; font-weight: 600; color: #8b95a5; }
-QLabel#logTitle { font-size: 11px; font-weight: 700; color: #e7edf5; }
-QLabel#logSubtitle { font-size: 10px; color: #727e8f; }
-QLabel#hintLabel { font-size: 11px; color: #8b95a5; }
-QLabel#footerLabel { font-size: 10px; color: #5d6879; }
-QLabel#modeHint { font-size: 10px; color: #8b95a5; }
-QLabel#heldLabel { font-size: 11px; font-weight: 600; color: #8b95a5; }
-
-QPushButton { background-color: #252c37; color: #dbe4f0; border: 1px solid #333c4b; border-radius: 6px; padding: 6px 13px; font-weight: 600; }
-QPushButton:hover { background-color: #313c4d; color: #ffffff; }
-QPushButton:pressed { background-color: #3b4a60; }
-QPushButton:disabled { background-color: #1a1f27; color: #566172; border-color: #242b36; }
-QPushButton[look="primary"] { background-color: #2f6dea; color: #ffffff; border-color: #3d7cf4; }
-QPushButton[look="primary"]:hover { background-color: #4b84f4; }
-QPushButton[look="primary"]:disabled { background-color: #1b2a43; color: #60789d; border-color: #1e2e48; }
-QPushButton[look="danger"] { background-color: #332228; color: #ffb5b5; border-color: #4b2d34; }
-QPushButton[look="danger"]:hover { background-color: #472b33; color: #ffffff; }
-QPushButton[look="danger"]:disabled { background-color: #1a1f27; color: #5b6676; border-color: #242b36; }
-QPushButton[look="warm"] { background-color: #2f2a21; color: #f4cf92; border-color: #463d2c; }
-QPushButton[look="warm"]:hover { background-color: #41372a; color: #fff1d6; }
-QPushButton[look="warm"]:disabled { background-color: #1a1f27; color: #5b6676; border-color: #242b36; }
-QPushButton[look="ghost"] { background-color: #1a2029; color: #b8c5d7; border-color: #2a3442; }
-QPushButton[look="ghost"]:hover { background-color: #27313f; color: #ffffff; }
-QPushButton[look="ghost"]:disabled { background-color: #161a20; color: #4f5a68; border-color: #202530; }
-QPushButton[look="release"] { background-color: #3b2c19; color: #ffd18e; border-color: #5a4324; }
-QPushButton[look="release"]:hover { background-color: #4f3c24; color: #fff3db; }
-QPushButton[look="release"]:disabled { background-color: #1d2025; color: #555e6b; border-color: #262b34; }
-QPushButton#modeTap, QPushButton#modeHold { background-color: #1b2029; color: #a9b5c6; border-color: #2c3644; padding: 5px 15px; }
-QPushButton#modeTap:hover, QPushButton#modeHold:hover { background-color: #27303d; color: #ffffff; }
-QPushButton#modeTap:checked, QPushButton#modeHold:checked { background-color: #edf0f5; color: #131920; border-color: #ffffff; }
-QPushButton#modeTap:disabled, QPushButton#modeHold:disabled { background-color: #2b323d; color: #778395; }
-
-QComboBox { background-color: #0f1218; color: #f1f4f8; border: 1px solid #333b48; border-radius: 6px; padding: 5px 9px; min-height: 20px; }
-QComboBox:hover { border-color: #445064; }
-QComboBox:disabled { background-color: #15191f; color: #5b6676; border-color: #242b36; }
-QComboBox QAbstractItemView { background-color: #1a2028; color: #f1f4f8; selection-background-color: #2f6dea; selection-color: #ffffff; border: 1px solid #333b48; outline: 0; }
-
-QPlainTextEdit { background-color: #0b0d11; color: #c8d2df; border: 1px solid #222832; border-radius: 8px; padding: 6px; selection-background-color: #2b4a7a; selection-color: #ffffff; }
-QScrollBar:vertical { background: #0b0d11; width: 12px; margin: 2px; }
-QScrollBar::handle:vertical { background: #374151; min-height: 28px; border-radius: 4px; }
-QScrollBar::handle:vertical:hover { background: #4a5a70; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-"""
-
 
 class PortListingError(RuntimeError):
     """Raised when the serial port list cannot be obtained."""
@@ -284,8 +229,8 @@ class KeypadCanvas(QWidget):
         self.setObjectName("keypadCanvas")
         w, h = layout.scaled_size(scale)
         self.setFixedSize(w, h)
-        self.setAccessibleName("EspCalc physical keypad")
-        self.setAccessibleDescription("50 accessible keys matching the physical 9 by 6 matrix. %d bound keys send their firmware roles; %d unbound keys are still clickable and send physical KEY numbers with role none." % (len(app.catalog.specs), len(app.catalog.unbound)))
+        self.setAccessibleName("EspCalc 实体键盘")
+        self.setAccessibleDescription("与实体 9×6 矩阵对应的 50 个可访问按键。%d 个绑定按键发送各自的固件角色；%d 个未绑定按键仍可点击，并发送 role 为 none 的物理 KEY 编号。" % (len(app.catalog.specs), len(app.catalog.unbound)))
         self._hovered_key: int | None = None
         self._role_by_key = {spec.key: spec.role for spec in app.catalog.specs}
         self.buttons: dict[int, KeyTileButton] = {}
@@ -322,8 +267,9 @@ class KeypadCanvas(QWidget):
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         return pen
 
-    def _draw_polyline(self, painter: QPainter, points: list[tuple[float, float]], width: float | None = None) -> None:
-        painter.setPen(self._pen(KEY_GLYPH, width))
+    def _draw_polyline(self, painter: QPainter, points: list[tuple[float, float]], width: float | None = None,
+                       colour: str = KEY_GLYPH) -> None:
+        painter.setPen(self._pen(colour, width))
         path = QPainterPath()
         path.moveTo(QPointF(points[0][0], points[0][1]))
         for x, y in points[1:]:
@@ -331,7 +277,7 @@ class KeypadCanvas(QWidget):
         painter.drawPath(path)
 
     def _draw_chevron(self, painter: QPainter, cx: float, cy: float, direction: str,
-                      half_w: float = 13.0, half_h: float = 6.8) -> None:
+                      half_w: float = 13.0, half_h: float = 6.8, colour: str = KEY_GLYPH) -> None:
         s = self.scale
         hw, hh = half_w * s, half_h * s
         if direction == "up":
@@ -342,55 +288,56 @@ class KeypadCanvas(QWidget):
             pts = [(cx + hh, cy - hw), (cx - hh, cy), (cx + hh, cy + hw)]
         else:
             pts = [(cx - hh, cy - hw), (cx + hh, cy), (cx - hh, cy + hw)]
-        self._draw_polyline(painter, pts)
+        self._draw_polyline(painter, pts, colour=colour)
 
-    def _draw_icon(self, painter: QPainter, name: str, cx: float, cy: float, fill: str) -> None:
+    def _draw_icon(self, painter: QPainter, name: str, cx: float, cy: float, fill: str,
+                   colour: str = KEY_GLYPH) -> None:
         s = self.scale
         painter.setPen(Qt.PenStyle.NoPen)
         if name == "shift":
             pts = [(cx, cy - 16 * s), (cx + 17 * s, cy + 3 * s), (cx + 9 * s, cy + 3 * s),
                    (cx + 9 * s, cy + 15 * s), (cx - 9 * s, cy + 15 * s), (cx - 9 * s, cy + 3 * s),
                    (cx - 17 * s, cy + 3 * s)]
-            painter.setBrush(QColor(KEY_GLYPH))
+            painter.setBrush(QColor(colour))
             painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in pts]))
         elif name == "alpha":
-            font = QFont("Georgia")
-            font.setPixelSize(max(8, round(50 * s)))
-            font.setWeight(QFont.Weight.Bold)
+            font = QFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family())
+            font.setPixelSize(max(8, round(52 * s)))
+            font.setWeight(QFont.Weight.Normal)
             painter.setFont(font)
-            painter.setPen(QColor(KEY_GLYPH))
+            painter.setPen(QColor(colour))
             painter.drawText(QRectF(cx - 30 * s, cy - 24 * s + 1 * s, 60 * s, 48 * s), Qt.AlignmentFlag.AlignCenter, "T")
         elif name in ("up", "down", "left", "right"):
-            self._draw_chevron(painter, cx, cy, name)
+            self._draw_chevron(painter, cx, cy, name, colour=colour)
         elif name in ("double_up", "double_down"):
             direction = "up" if name == "double_up" else "down"
             for dy in (-5.6, 7.0):
-                self._draw_chevron(painter, cx, cy + dy * s, direction, half_w=12.0, half_h=6.1)
+                self._draw_chevron(painter, cx, cy + dy * s, direction, half_w=12.0, half_h=6.1, colour=colour)
         elif name == "ok":
             r = 14.3 * s
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(self._pen(KEY_GLYPH, max(2.0, 3.5 * s)))
+            painter.setPen(self._pen(colour, max(2.0, 3.5 * s)))
             painter.drawEllipse(QPointF(cx, cy), r, r)
-            self._draw_polyline(painter, [(cx - 6.3 * s, cy + 0.3 * s), (cx - 1.9 * s, cy + 4.9 * s), (cx + 6.9 * s, cy - 5.6 * s)])
+            self._draw_polyline(painter, [(cx - 6.3 * s, cy + 0.3 * s), (cx - 1.9 * s, cy + 4.9 * s), (cx + 6.9 * s, cy - 5.6 * s)], colour=colour)
         elif name == "menu":
             for dy in (-10.5, 0.0, 10.5):
                 yy = cy + dy * s
                 dot = 3.2 * s
                 dx = cx - 15.5 * s
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(KEY_GLYPH))
+                painter.setBrush(QColor(colour))
                 painter.drawEllipse(QPointF(dx, yy), dot, dot)
-                self._draw_polyline(painter, [(cx - 6 * s, yy), (cx + 16 * s, yy)])
+                self._draw_polyline(painter, [(cx - 6 * s, yy), (cx + 16 * s, yy)], colour=colour)
         elif name == "back":
             tip_x, tip_y = cx - 12.0 * s, cy - 5.0 * s
-            self._draw_polyline(painter, [(cx - 6.2 * s, cy - 11.6 * s), (tip_x, tip_y), (cx - 6.2 * s, cy + 1.8 * s)])
+            self._draw_polyline(painter, [(cx - 6.2 * s, cy - 11.6 * s), (tip_x, tip_y), (cx - 6.2 * s, cy + 1.8 * s)], colour=colour)
             path = QPainterPath()
             path.moveTo(QPointF(tip_x, tip_y))
             path.cubicTo(QPointF(cx + 0.8 * s, cy - 5.0 * s), QPointF(cx + 7.8 * s, cy - 4.0 * s), QPointF(cx + 10.2 * s, cy + 0.2 * s))
             path.cubicTo(QPointF(cx + 13.2 * s, cy + 5.0 * s), QPointF(cx + 8.6 * s, cy + 12.0 * s), QPointF(cx + 2.0 * s, cy + 12.0 * s))
             path.lineTo(QPointF(cx - 12.0 * s, cy + 12.0 * s))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(self._pen(KEY_GLYPH))
+            painter.setPen(self._pen(colour))
             painter.drawPath(path)
         elif name == "gear":
             teeth = 8
@@ -404,17 +351,18 @@ class KeypadCanvas(QWidget):
                 radius = outer_r if delta <= half_tip else root_r
                 pts.append(QPointF(cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(KEY_GLYPH))
+            painter.setBrush(QColor(colour))
             painter.drawPolygon(QPolygonF(pts))
             hole = 5.1 * s
             painter.setBrush(QColor(fill))
             painter.drawEllipse(QPointF(cx, cy), hole, hole)
 
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         s = self.scale
-        # Thick black rounded bezel + graphite inner panel from the reference.
+        # Flat graphite surface and grey keycaps from the Figma Board mock.
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(FRAME))
         painter.drawPath(_rounded_path(QRectF(20 * s, 0, 634 * s, 800 * s), 46 * s))
@@ -446,26 +394,22 @@ class KeypadCanvas(QWidget):
             elif tile.pill == "bottom":
                 cy += 11 * s
             if tile.icon:
-                self._draw_icon(painter, tile.icon, cx, cy, fill)
+                self._draw_icon(painter, tile.icon, cx, cy, fill, colour=KEY_GLYPH)
             elif tile.primary is not None:
+                font = QFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family())
                 if tile.primary.isdigit() or tile.primary == ".":
-                    font = QFont("Segoe UI")
                     font.setPixelSize(max(8, round(58 * s)))
-                    font.setWeight(QFont.Weight.Normal)
                 elif tile.primary in ("×", "÷", "+", "−"):
-                    font = QFont("Segoe UI")
                     font.setPixelSize(max(8, round(47 * s)))
-                    font.setWeight(QFont.Weight.Normal)
                 else:
-                    font = QFont("Segoe UI")
                     font.setPixelSize(max(8, round(41 * s)))
-                    font.setWeight(QFont.Weight.Normal)
+                font.setWeight(QFont.Weight.Normal)
                 painter.setFont(font)
                 painter.setPen(QColor(KEY_GLYPH))
                 ty = cy + (3 * s if tile.primary == "." else 0.0)
                 painter.drawText(QRectF(cx - 60 * s, ty - 32 * s, 120 * s, 64 * s), Qt.AlignmentFlag.AlignCenter, tile.primary)
             if tile.caption:
-                font = QFont("Microsoft YaHei UI" if _cjk(tile.caption) else "Segoe UI")
+                font = QFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family())
                 font.setPixelSize(max(7, round(15.5 * s)))
                 font.setWeight(QFont.Weight.Normal)
                 painter.setFont(font)
@@ -488,8 +432,7 @@ class BoardKeysApp(QWidget):
             raise RuntimeError("Create a QApplication before BoardKeysApp")
         super().__init__()
         self.setObjectName("boardKeysApp")
-        self.setWindowTitle("EspCalc Board Keys — Serial Keypad")
-        self.setStyleSheet(STYLESHEET)
+        self.setWindowTitle("EspCalc 串口按键工具")
         self.scale = float(scale if scale is not None else layout.DEFAULT_SCALE)
         if not (0.4 <= self.scale <= 2.0):
             raise ValueError("scale must be between 0.4 and 2.0")
@@ -546,139 +489,122 @@ class BoardKeysApp(QWidget):
 
     # ------------------------------------------------------------------- layout
     def _build_ui(self) -> None:
+        # QPA owns the chrome: this module installs no stylesheet, custom font
+        # or style override. Only the domain-specific keypad is painted.
         root = QVBoxLayout(self)
-        root.setContentsMargins(18, 14, 18, 10)
-        root.setSpacing(11)
+        root.setContentsMargins(12, 10, 12, 8)
+        root.setSpacing(8)
 
-        # Header
         header = QHBoxLayout()
         header.setSpacing(12)
-        logo = QLabel("EC")
-        logo.setObjectName("logo")
-        logo.setFixedSize(46, 46)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.addWidget(logo)
         titles = QVBoxLayout()
-        titles.setSpacing(1)
-        title = QLabel("EspCalc Board Keys")
+        titles.setSpacing(2)
+        title = QLabel("EspCalc 串口按键工具")
         title.setObjectName("appTitle")
-        subtitle = QLabel("ESP32-S3 serial key console  ·  RAM-only bridge  ·  no flash writes")
+        title_font = title.font()
+        title_font.setPointSizeF(max(12.0, title_font.pointSizeF() + 6.0))
+        title_font.setBold(True)
+        title.setFont(title_font)
+        subtitle = QLabel("ESP32-S3 串口按键控制台  ·  仅驻留 RAM 的桥接  ·  不写入闪存")
         subtitle.setObjectName("subtitle")
         titles.addWidget(title)
         titles.addWidget(subtitle)
         header.addLayout(titles)
         header.addStretch(1)
         self.status_pill = QFrame()
-        self.status_pill.setObjectName("statusPill")
+        self.status_pill.setObjectName("statusPanel")
+        self.status_pill.setFrameShape(QFrame.Shape.StyledPanel)
         self.status_pill.setProperty("tone", "idle")
-        self.status_pill.setStyleSheet("QFrame#statusPill { background-color: #1a2028; border: 1px solid #2a323e; border-radius: 14px; }")
-        self.status_pill.setMinimumWidth(352)
-        self.status_pill.setFixedHeight(58)
+        self.status_pill.setMinimumWidth(360)
         sp = QHBoxLayout(self.status_pill)
-        sp.setContentsMargins(17, 7, 17, 7)
-        sp.setSpacing(10)
-        self.status_dot = QLabel()
-        self.status_dot.setFixedSize(10, 10)
-        sp.addWidget(self.status_dot)
+        sp.setContentsMargins(12, 6, 12, 6)
+        sp.setSpacing(8)
+        self.status_dot = QLabel("●")
+        self.status_dot.setObjectName("statusDot")
         status_texts = QVBoxLayout()
-        status_texts.setSpacing(1)
-        self.status_main = QLabel("DISCONNECTED")
+        status_texts.setSpacing(0)
+        self.status_main = QLabel("未连接")
         self.status_main.setObjectName("statusMain")
-        self.status_sub = QLabel("Select a port and click Connect")
+        status_font = self.status_main.font()
+        status_font.setBold(True)
+        self.status_main.setFont(status_font)
+        self.status_sub = QLabel("选择串口并点击“连接”")
         self.status_sub.setObjectName("statusSub")
         status_texts.addWidget(self.status_main)
         status_texts.addWidget(self.status_sub)
+        sp.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
         sp.addLayout(status_texts)
         sp.addStretch(1)
         header.addWidget(self.status_pill)
         root.addLayout(header)
 
-        # Toolbar
-        toolbar = QFrame()
-        toolbar.setObjectName("card")
-        tb = QHBoxLayout(toolbar)
-        tb.setContentsMargins(15, 9, 15, 10)
+        connection = QGroupBox("串口连接")
+        connection.setObjectName("connectionGroup")
+        tb = QHBoxLayout(connection)
+        tb.setContentsMargins(10, 8, 10, 10)
         tb.setSpacing(8)
-        port_box = QVBoxLayout()
-        port_box.setSpacing(3)
-        port_label = QLabel("PORT")
-        port_label.setObjectName("fieldLabel")
+        tb.addWidget(QLabel("串口："))
         self.port_combo = QComboBox()
-        self.port_combo.setMinimumWidth(300)
+        self.port_combo.setMinimumWidth(260)
         self.port_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.port_combo.setAccessibleName("Serial port")
+        self.port_combo.setAccessibleName("串口选择")
         self.port_combo.activated.connect(self._on_combo_activated)
-        port_box.addWidget(port_label)
-        port_box.addWidget(self.port_combo)
-        tb.addLayout(port_box, 1)
-        baud_box = QVBoxLayout()
-        baud_box.setSpacing(3)
-        baud_label = QLabel("BAUD")
-        baud_label.setObjectName("fieldLabel")
+        tb.addWidget(self.port_combo, 1)
+        tb.addSpacing(8)
+        tb.addWidget(QLabel("波特率："))
         self.baud_combo = QComboBox()
         for rate in BAUD_CHOICES:
             self.baud_combo.addItem(str(rate))
         if self.baud_combo.findText(str(self.initial_baud)) < 0:
             self.baud_combo.addItem(str(self.initial_baud))
         self.baud_combo.setCurrentText(str(self.initial_baud))
-        self.baud_combo.setMinimumWidth(98)
-        self.baud_combo.setAccessibleName("Serial baud rate")
+        self.baud_combo.setMinimumWidth(90)
+        self.baud_combo.setAccessibleName("波特率选择")
         self.baud_combo.activated.connect(self._on_combo_activated)
-        baud_box.addWidget(baud_label)
-        baud_box.addWidget(self.baud_combo)
-        tb.addLayout(baud_box)
-        tb.addSpacing(4)
-        self.btn_refresh = self._make_button("Refresh", "ghost", "refreshButton")
+        tb.addWidget(self.baud_combo)
+        tb.addSpacing(8)
+        self.btn_refresh = self._make_button("刷新", "refreshButton")
         self.btn_refresh.clicked.connect(self._on_refresh)
-        tb.addWidget(self.btn_refresh, 0, Qt.AlignmentFlag.AlignBottom)
-        tb.addSpacing(5)
-        self.btn_connect = self._make_button("Connect", "primary", "connectButton")
+        tb.addWidget(self.btn_refresh)
+        self.btn_connect = self._make_button("连接", "connectButton")
         self.btn_connect.clicked.connect(self._on_connect)
-        tb.addWidget(self.btn_connect, 0, Qt.AlignmentFlag.AlignBottom)
-        self.btn_disconnect = self._make_button("Disconnect", "danger", "disconnectButton")
+        tb.addWidget(self.btn_connect)
+        self.btn_disconnect = self._make_button("断开", "disconnectButton")
         self.btn_disconnect.clicked.connect(self._on_disconnect)
-        tb.addWidget(self.btn_disconnect, 0, Qt.AlignmentFlag.AlignBottom)
-        self.btn_recover = self._make_button("Recover UI", "warm", "recoverButton")
+        tb.addWidget(self.btn_disconnect)
+        self.btn_recover = self._make_button("恢复界面", "recoverButton")
         self.btn_recover.clicked.connect(self._on_recover)
-        tb.addWidget(self.btn_recover, 0, Qt.AlignmentFlag.AlignBottom)
-        self.btn_reset = self._make_button("Hard reset", "ghost", "hardResetButton")
+        tb.addWidget(self.btn_recover)
+        self.btn_reset = self._make_button("硬件复位", "hardResetButton")
         self.btn_reset.clicked.connect(self._on_hard_reset)
-        tb.addWidget(self.btn_reset, 0, Qt.AlignmentFlag.AlignBottom)
-        root.addWidget(toolbar)
+        tb.addWidget(self.btn_reset)
+        root.addWidget(connection)
 
-        # Main content: keypad left, logs right.
         main = QHBoxLayout()
-        main.setSpacing(16)
+        main.setSpacing(12)
         left = QVBoxLayout()
         left.setSpacing(6)
+        left.setContentsMargins(0, 0, 0, 0)
         modes = QHBoxLayout()
-        modes.setSpacing(5)
-        self.btn_mode_tap = QPushButton("TAP")
+        modes.setSpacing(6)
+        self.btn_mode_tap = QPushButton("点按")
         self.btn_mode_tap.setObjectName("modeTap")
         self.btn_mode_tap.setCheckable(True)
         self.btn_mode_tap.setChecked(True)
-        self.btn_mode_tap.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_mode_tap.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_mode_tap.clicked.connect(lambda: self._on_mode_click("tap"))
-        self.btn_mode_hold = QPushButton("HOLD")
+        self.btn_mode_hold = QPushButton("按住")
         self.btn_mode_hold.setObjectName("modeHold")
         self.btn_mode_hold.setCheckable(True)
-        self.btn_mode_hold.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_mode_hold.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_mode_hold.clicked.connect(lambda: self._on_mode_click("hold"))
-        self.btn_release = self._make_button("Release all", "release", "releaseButton")
+        self.btn_release = self._make_button("全部释放", "releaseButton")
         self.btn_release.clicked.connect(self._on_release_all)
         modes.addWidget(self.btn_mode_tap)
         modes.addWidget(self.btn_mode_hold)
-        modes.addSpacing(4)
         modes.addWidget(self.btn_release)
-        self.mode_hint = QLabel("TAP = down + up   ·   HOLD = press / release")
-        self.mode_hint.setObjectName("modeHint")
-        modes.addSpacing(6)
-        modes.addWidget(self.mode_hint)
         modes.addStretch(1)
-        self.held_label = QLabel("Held: none")
+        self.held_label = QLabel("已按住：无")
         self.held_label.setObjectName("heldLabel")
+        self.held_label.setMinimumWidth(102)
         modes.addWidget(self.held_label)
         left.addLayout(modes)
         self.keypad = KeypadCanvas(self, self.scale)
@@ -686,66 +612,58 @@ class BoardKeysApp(QWidget):
         self.hint_label = QLabel("")
         self.hint_label.setObjectName("hintLabel")
         self.hint_label.setWordWrap(True)
-        self.hint_label.setMinimumHeight(38)
+        self.hint_label.setMinimumHeight(36)
         self.hint_label.setFixedWidth(self.keypad.width())
         self.hint_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         left.addWidget(self.hint_label)
         left_host = QWidget()
         left_host.setObjectName("keypadPane")
         left_host.setFixedWidth(self.keypad.width())
-        left.setContentsMargins(0, 0, 0, 0)
         left_host.setLayout(left)
         main.addWidget(left_host, 0, Qt.AlignmentFlag.AlignTop)
 
         right = QVBoxLayout()
-        right.setSpacing(12)
+        right.setSpacing(8)
         self.board_card, self.board_log, self.btn_clear_board = self._make_log_card(
-            "BOARD OUTPUT", "firmware echo  ·  UI events  ·  confirmations", self._on_clear_board, "boardLog")
+            "开发板输出", "固件回显  ·  界面事件  ·  确认回执", self._on_clear_board, "boardLog")
         self.send_card, self.send_log, self.btn_clear_send = self._make_log_card(
-            "SEND LOG", "TX commands  ·  ACK results  ·  UNBOUND notices", self._on_clear_send, "sendLog")
+            "发送日志", "发送命令  ·  ACK 结果  ·  未绑定提示", self._on_clear_send, "sendLog")
         right.addWidget(self.board_card, 1)
         right.addWidget(self.send_card, 1)
         main.addLayout(right, 1)
         root.addLayout(main, 1)
 
         footer = QHBoxLayout()
-        foot_left = QLabel("RAM-only injector  ·  no flash / NVS / board-file writes  ·  one owner of the COM port at a time")
+        foot_left = QLabel("仅注入 RAM  ·  不写入 Flash / NVS / 板载文件  ·  同一时间仅独占一个 COM 口")
         foot_left.setObjectName("footerLabel")
         self.footer_label = foot_left
-        self.footer_right = QLabel("v%s  ·  protocol v2  ·  all 50 keys clickable" % __version__)
+        self.footer_right = QLabel("v%s  ·  协议 v2  ·  全部 50 个按键均可点击" % __version__)
         self.footer_right.setObjectName("footerLabel")
         footer.addWidget(foot_left)
         footer.addStretch(1)
         footer.addWidget(self.footer_right)
         root.addLayout(footer)
 
-    def _make_button(self, text: str, look: str, object_name: str | None = None) -> QPushButton:
+    def _make_button(self, text: str, object_name: str | None = None) -> QPushButton:
         button = QPushButton(text)
         if object_name:
             button.setObjectName(object_name)
-        button.setProperty("look", look)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return button
 
     def _make_log_card(self, title: str, subtitle: str, on_clear, object_name: str):
-        card = QFrame()
-        card.setObjectName("card")
+        card = QGroupBox(title)
+        card.setObjectName(object_name + "Card")
         card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         v = QVBoxLayout(card)
-        v.setContentsMargins(13, 9, 13, 12)
+        v.setContentsMargins(10, 8, 10, 10)
         v.setSpacing(6)
         head = QHBoxLayout()
         head.setSpacing(8)
-        title_label = QLabel(title)
-        title_label.setObjectName("logTitle")
         sub_label = QLabel(subtitle)
         sub_label.setObjectName("logSubtitle")
-        clear = self._make_button("Clear", "ghost")
-        clear.setFixedHeight(25)
-        clear.setStyleSheet("padding: 1px 9px; font-size: 11px;")
+        clear = self._make_button("清空", "clearButton")
+        clear.setAccessibleName("清空%s" % title)
         clear.clicked.connect(on_clear)
-        head.addWidget(title_label)
         head.addWidget(sub_label)
         head.addStretch(1)
         head.addWidget(clear)
@@ -756,12 +674,14 @@ class BoardKeysApp(QWidget):
         edit.setMaximumBlockCount(MAX_LOG_LINES)
         edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        font = QFont("Cascadia Mono")
+        _ensure_log_font()
+        font = QFont(LOG_FONT_FAMILY)
+        font.setFamilies([LOG_FONT_FAMILY, "Cascadia Mono", "Consolas"])
         font.setStyleHint(QFont.StyleHint.Monospace)
         font.setPointSize(9)
         edit.setFont(font)
         edit.setMinimumWidth(490)
-        edit.setAccessibleName(title.title())
+        edit.setAccessibleName(title)
         v.addWidget(edit, 1)
         return card, edit, clear
 
@@ -792,7 +712,7 @@ class BoardKeysApp(QWidget):
         else:
             target = choose_default_port(options, self.preferred_port)
         if target and target not in device_to_label:
-            label = "%s (not listed)" % target
+            label = "%s（未列出）" % target
             labels.append(label)
             label_to_device[label] = target
             device_to_label[target] = label
@@ -816,7 +736,7 @@ class BoardKeysApp(QWidget):
         label = self.port_combo.currentText().strip()
         if label in self._port_labels:
             return self._port_labels[label]
-        return label.replace(" (not listed)", "").strip()
+        return label.replace("（未列出）", "").strip()
 
     def _selected_baud(self) -> int:
         text = self.baud_combo.currentText().strip()
@@ -829,25 +749,25 @@ class BoardKeysApp(QWidget):
     def _status_view(self) -> tuple[str, str, str]:
         state = self.controller.state
         if self._closing:
-            return "CLOSING · RELEASING PORT", "Restoring firmware UI — please wait...", "warn"
+            return "正在关闭 · 正在释放串口", "正在恢复固件界面，请稍候…", "warn"
         if state == CONNECTING:
-            port = self.controller.port or self._selected_port() or "port"
+            port = self.controller.port or self._selected_port() or "所选串口"
             baud = self.controller.baud or self._selected_baud() or DEFAULT_BAUD
-            return "CONNECTING · RAM BRIDGE", "Opening %s @ %s baud  ·  uploading shim..." % (port, baud), "warn"
+            return "正在连接 · 加载 RAM 桥接", "正在打开 %s @ %s 波特率  ·  上传桥接程序…" % (port, baud), "warn"
         if state == DISCONNECTING:
-            return "DISCONNECTING · RESTORING UI", "Releasing keys, quitting bridge, soft reset...", "warn"
+            return "正在断开 · 恢复界面", "正在释放按键、退出桥接并软重启…", "warn"
         if state == RECOVERING:
-            return "RECOVERING · WAITING FOR UI", "Ctrl-C / Ctrl-D recovery in progress...", "warn"
+            return "正在恢复 · 等待界面", "正在执行 Ctrl-C / Ctrl-D 恢复…", "warn"
         if state == ACTIVE:
             port = self.controller.port or "-"
             baud = self.controller.baud or self._selected_baud()
             rtt = "RTT %s ms" % self.controller.rtt_ms if self.controller.rtt_ms is not None else "RTT -- ms"
-            return "CONNECTED · BRIDGE ACTIVE", "%s @ %s baud  ·  %s" % (port, baud, rtt), "ok"
+            return "已连接 · 桥接运行中", "%s @ %s 波特率  ·  %s" % (port, baud, rtt), "ok"
         if self._last_state_level == "fail":
-            return "DISCONNECTED · ATTENTION", "Port released  ·  see SEND LOG  ·  then Connect to retry", "bad"
+            return "已断开 · 需要处理", "串口已释放  ·  查看发送日志  ·  然后点击“连接”重试", "bad"
         if self._last_state_level in ("ok", "success"):
-            return "DISCONNECTED · UI RESTORED", "Port released and free  ·  click Connect to start again", "ok"
-        return "DISCONNECTED", "Select a port and click Connect", "idle"
+            return "已断开 · 界面已恢复", "串口已释放且可用  ·  再次点击“连接”即可开始", "ok"
+        return "未连接", "选择串口并点击“连接”", "idle"
 
     def _update_status(self, force: bool = False) -> None:
         main, sub, palette_name = self._status_view()
@@ -855,15 +775,9 @@ class BoardKeysApp(QWidget):
         if not force and sig == self._shown_status:
             return
         self._shown_status = sig
-        palette = STATUS_PALETTES[palette_name]
         self.status_pill.setProperty("tone", palette_name)
-        self.status_pill.setStyleSheet(
-            "QFrame#statusPill { background-color: %s; border: 1px solid %s; border-radius: 14px; }" % (palette["bg"], palette["border"]))
         self.status_main.setText(main)
-        self.status_main.setStyleSheet("color: %s; font-size: 11px; font-weight: 700; background: transparent;" % palette["main"])
         self.status_sub.setText(sub)
-        self.status_sub.setStyleSheet("color: %s; font-size: 10px; background: transparent;" % palette["sub"])
-        self.status_dot.setStyleSheet("background-color: %s; border-radius: 5px;" % palette["dot"])
 
     def _held_text(self) -> str | None:
         if self.controller.held_role is not None:
@@ -881,7 +795,7 @@ class BoardKeysApp(QWidget):
         self._update_status()
         self.btn_connect.setEnabled(idle)
         self.btn_disconnect.setEnabled(state in (CONNECTING, ACTIVE) and not closing)
-        self.btn_disconnect.setText("Cancel" if state == CONNECTING else "Disconnect")
+        self.btn_disconnect.setText("取消" if state == CONNECTING else "断开")
         self.btn_recover.setEnabled(idle)
         self.btn_reset.setEnabled(idle)
         self.btn_refresh.setEnabled(idle)
@@ -893,10 +807,9 @@ class BoardKeysApp(QWidget):
         self.btn_mode_hold.setChecked(self.mode == "hold")
         self.btn_release.setEnabled(state == ACTIVE and not closing)
         held = self._held_text()
-        text = "Held: %s" % held if held else "Held: none"
+        text = "已按住：%s" % held if held else "已按住：无"
         if self.held_label.text() != text:
             self.held_label.setText(text)
-        self.held_label.setStyleSheet("color: %s; font-size: 11px; font-weight: 600; background: transparent;" % (WARNING if held else MUTED))
         if hasattr(self, "keypad"):
             now = time.monotonic()
             for key, deadline in list(self._flash_deadlines.items()):
@@ -907,38 +820,62 @@ class BoardKeysApp(QWidget):
     # --------------------------------------------------------------- hints/logs
     def _default_hint(self) -> str:
         if self._closing:
-            return "Closing — releasing any held key, stopping the bridge and restoring the firmware UI..."
-        shortcuts = "Shortcuts: 0-9 digits · arrows · PgUp/PgDn=PageUp/PageDown · Enter=OK · Esc=Back · Backspace=DEL · S/A/C/X=Shift/Alpha/AC/EXE"
+            return "正在关闭 — 正在释放按住的按键、停止桥接并恢复固件界面…"
+        shortcuts = (
+            "快捷键：0–9 数字、方向键、PgUp/PgDn 翻页、Enter 确定、Esc 返回\n"
+            "Backspace DEL、S/A/C/X = Shift/Alpha/AC/EXE"
+        )
         if self.mode == "hold":
-            return "HOLD MODE  ·  Hold any key or shortcut down, then release to lift it. Release all sends R.   " + shortcuts
-        return "TAP MODE  ·  Click any of the 50 keys or press a shortcut to send down + up.   " + shortcuts
+            return "按住模式 · 按住按键或快捷键，松开发送抬起；“全部释放”发送 R。\n" + shortcuts
+        return "点按模式 · 点击按键或按快捷键，发送按下 + 抬起。\n" + shortcuts
 
     def _set_hint(self, text: str, tone: str = "muted") -> None:
         # The tone is visible feedback: recovery may print raw-REPL tracebacks
         # while disconnecting, but a final OK state must clear that warning.
-        self.hint_label.setStyleSheet("color: %s; background: transparent;" % HINT_COLOURS.get(tone, MUTED))
+        self.hint_label.setProperty("tone", tone or "muted")
         self.hint_label.setText(text)
         self.hint_label.setToolTip(text)
 
     def tile_hint(self, tile: layout.Tile) -> str:
-        return layout.describe_tile(tile, self._role_by_key.get(tile.key), hold=(self.mode == "hold"))
+        role = self._role_by_key.get(tile.key)
+        hold = self.mode == "hold"
+        parts = [tile.key_name]
+        if role:
+            parts.append(role)
+            hotkey = layout.HOTKEY_BY_ROLE.get(role)
+            if hotkey:
+                parts.append("快捷键 %s" % hotkey)
+            if hold:
+                action = "按住发送 D %s；松开发送 U %s" % (role, role)
+            else:
+                action = "点按或按键发送 D + U %s（绑定按键）" % role
+            return "  ·  ".join(parts) + "   —   " + action
+        legend = tile.primary or tile.caption
+        if legend:
+            parts.append(legend)
+        parts.append("未绑定（role=None）— 仍可点击")
+        if hold:
+            action = "按住发送 K 按下，松开 K 抬起；固件回传 HOME_KEY_IGNORED，不会触发界面动作"
+        else:
+            action = "点按或按键仍会发送 K 按下 + 抬起；固件回传 HOME_KEY_IGNORED，不会触发界面动作"
+        return "  ·  ".join(parts) + "   —   " + action
 
     def tile_accessible_name(self, tile: layout.Tile) -> str:
         legend = tile.primary or tile.caption
         if legend is None or _cjk(legend):
-            captions = {"KEY7": "菜单 menu", "KEY8": "page up", "KEY9": "返回 back", "KEY10": "确定 ok",
-                        "KEY13": "设置 settings", "KEY14": "page down"}
-            legend = captions.get(tile.key_name, legend or "blank key")
+            captions = {"KEY7": "菜单", "KEY8": "上一页", "KEY9": "返回", "KEY10": "确定",
+                        "KEY13": "设置", "KEY14": "下一页"}
+            legend = captions.get(tile.key_name, legend or "空白键")
         role = self._role_by_key.get(tile.key)
         if role:
-            return "%s %s — bound key %s, clickable" % (tile.key_name, legend, role)
-        return "%s %s — UNBOUND physical key, still clickable via K down and up" % (tile.key_name, legend)
+            return "%s %s — 绑定按键 %s，可点击" % (tile.key_name, legend, role)
+        return "%s %s — 未绑定的物理按键，仍可点击；通过 K 按下和抬起发送" % (tile.key_name, legend)
 
     def tile_tooltip(self, tile: layout.Tile) -> str:
         role = self._role_by_key.get(tile.key)
         if role:
-            return "%s\nBound role: %s\n%s" % (tile.key_name, role, self.tile_hint(tile))
-        return "%s\nFirmware role: none (UNBOUND)\n%s\nSends K down/up KEY%d; firmware echoes HOME_KEY_IGNORED (expected)." % (
+            return "%s\n绑定角色：%s\n%s" % (tile.key_name, role, self.tile_hint(tile))
+        return "%s\n固件角色：无（未绑定）\n%s\n发送 K 按下/抬起 KEY%d；固件回传 HOME_KEY_IGNORED（符合预期）。" % (
             tile.key_name, self.tile_hint(tile), tile.key)
 
     def _set_hovered_tile(self, tile: layout.Tile | None) -> None:
@@ -954,10 +891,9 @@ class BoardKeysApp(QWidget):
     def _append_to_text(self, widget: QPlainTextEdit, text: str, tag: str) -> None:
         if self._closed:
             return
-        colour = LOG_COLORS.get(tag, "#c8d2df")
         bar = widget.verticalScrollBar()
         at_bottom = bar.value() >= bar.maximum() - 2
-        widget.appendHtml('<span style="color:%s; white-space:pre-wrap;">%s</span>' % (colour, html.escape(text)))
+        widget.appendPlainText(text)
         if at_bottom:
             bar.setValue(bar.maximum())
         if self.controller.state == ACTIVE and tag in ("send_ok", "send_tx", "send_fail", "dev_ui", "dev_ignored"):
@@ -984,17 +920,17 @@ class BoardKeysApp(QWidget):
                 match = re.search(r"key=(KEY\d+)", event.text)
                 keyname = match.group(1) if match else "this key"
                 self._notice("UNBOUND  %s was delivered to the firmware with role=None; firmware echoed HOME_KEY_IGNORED. No UI_KEY and no UI action (expected)." % keyname, "warn")
-                self._set_hint("UNBOUND  ·  %s reached the firmware; it reported HOME_KEY_IGNORED and performed no UI action (expected)." % keyname, "unbound")
+                self._set_hint("未绑定  ·  %s 已发送到固件；固件回传 HOME_KEY_IGNORED，未执行界面动作（符合预期）。" % keyname, "unbound")
             elif level == "error":
-                self._set_hint("Firmware error — read BOARD OUTPUT / SEND LOG for details.", "error")
+                self._set_hint("固件错误 — 请查看开发板输出 / 发送日志了解详情。", "error")
         elif event.kind == "send":
             level = data.get("level", "info")
             tag = {"tx": "send_tx", "ok": "send_ok", "fail": "send_fail", "info": "send_info"}.get(level, "send_info")
             self._append_to_text(self.send_log, "%s  %s" % (ts, event.text), tag)
             if event.text.startswith("ACK") and "UNBOUND" in event.text and " OK " in event.text:
-                self._set_hint("UNBOUND path acknowledged by the bridge — waiting for firmware to echo HOME_KEY_IGNORED; no UI action will occur.", "unbound")
+                self._set_hint("桥接已确认未绑定路径 — 正在等待固件回传 HOME_KEY_IGNORED；不会触发界面动作。", "unbound")
             elif level == "fail":
-                self._set_hint("Action reported a failure — see SEND LOG for the reason and retry guidance.", "error")
+                self._set_hint("操作报告失败 — 请查看发送日志了解原因和重试指引。", "error")
         elif event.kind == "state":
             level = data.get("level", "info")
             self._last_state_level = level
@@ -1007,7 +943,7 @@ class BoardKeysApp(QWidget):
                 self._set_hint(self._default_hint(), "muted")
             elif level == "fail":
                 tag = "state_fail"
-                self._set_hint("Connection or recovery needs attention — read SEND LOG for the retry guidance.", "error")
+                self._set_hint("连接或恢复需要处理 — 请查看发送日志中的重试指引。", "error")
             else:
                 tag = "state_info"
             self._append_to_text(self.send_log, "%s  [state]  %s" % (ts, event.text), tag)
@@ -1158,22 +1094,22 @@ class BoardKeysApp(QWidget):
         role = self._role_by_key.get(key)
         if self.controller.state != ACTIVE:
             self._notice("%s not sent: not connected. Select a port and click Connect first." % self._tile_label(tile, role), "fail")
-            self._set_hint("Not connected — select a port and click Connect before sending keys.", "error")
+            self._set_hint("尚未连接 — 请先选择串口并点击“连接”，再发送按键。", "error")
             return False
         if role is not None:
             ok = self.controller.tap(role)
             if ok:
                 self._flash(key)
-                self._set_hint("Sent %s down + up (D/U role path). Waiting for ACK and firmware UI echo..." % self._tile_label(tile, role), "active")
+                self._set_hint("已发送 %s 按下 + 抬起（D/U 角色路径）。正在等待 ACK 与固件界面回显…" % self._tile_label(tile, role), "active")
             else:
-                self._set_hint("Key %s was not sent — see SEND LOG for the reason." % self._tile_label(tile, role), "error")
+                self._set_hint("按键 %s 未发送 — 请查看发送日志了解原因。" % self._tile_label(tile, role), "error")
         else:
             ok = self.controller.tap_key(key)
             if ok:
                 self._flash(key)
-                self._set_hint("UNBOUND %s  ·  sent to firmware via K down + up (role=None). Firmware echoes HOME_KEY_IGNORED; no UI action expected." % tile.key_name, "unbound")
+                self._set_hint("未绑定 %s  ·  已通过 K 按下 + 抬起发送到固件（role=None）。固件回传 HOME_KEY_IGNORED；不会触发界面动作（符合预期）。" % tile.key_name, "unbound")
             else:
-                self._set_hint("Key %s was not sent — see SEND LOG for the reason." % self._tile_label(tile, role), "error")
+                self._set_hint("按键 %s 未发送 — 请查看发送日志了解原因。" % self._tile_label(tile, role), "error")
         self._sync_controls()
         return ok
 
@@ -1184,23 +1120,23 @@ class BoardKeysApp(QWidget):
         role = self._role_by_key.get(key)
         if self.controller.state != ACTIVE:
             self._notice("%s not held: not connected. Select a port and click Connect first." % self._tile_label(tile, role), "fail")
-            self._set_hint("Not connected — select a port and click Connect before sending keys.", "error")
+            self._set_hint("尚未连接 — 请先选择串口并点击“连接”，再发送按键。", "error")
             return False
         if role is not None:
             ok = self.controller.hold_down(role)
             if ok:
-                self._set_hint("Holding %s via D %s. Release to send U %s." % (self._tile_label(tile, role), role, role), "active")
+                self._set_hint("正在按住 %s（发送 D %s）。松开将发送 U %s。" % (self._tile_label(tile, role), role, role), "active")
         else:
             ok = self.controller.hold_key_down(key)
             if ok:
-                self._set_hint("UNBOUND %s held via K down (role=None). Release sends K up; firmware reports HOME_KEY_IGNORED, no UI action." % tile.key_name, "unbound")
+                self._set_hint("未绑定 %s 已通过 K 按下按住（role=None）。松开将发送 K 抬起；固件回传 HOME_KEY_IGNORED，不会触发界面动作。" % tile.key_name, "unbound")
         if ok:
             if source == "pointer":
                 self._pointer_held_key = key
             else:
                 self._hotkey_held_key = key
         else:
-            self._set_hint("Hold ignored for %s — see SEND LOG for the reason." % self._tile_label(tile, role), "error")
+            self._set_hint("已忽略对 %s 的按住 — 请查看发送日志了解原因。" % self._tile_label(tile, role), "error")
         self._sync_controls()
         return ok
 
@@ -1427,7 +1363,12 @@ class BoardKeysApp(QWidget):
             event.ignore()
 
     def _center_window(self) -> None:
-        screen = QApplication.primaryScreen()
+        """Center the realized window, including its native frame, on its screen.
+
+        Call this after show(): before the window is realized on Windows its
+        geometry still reports Qt's placeholder size, not the laid-out dialog.
+        """
+        screen = self.screen() or QApplication.primaryScreen()
         if screen is None:
             return
         available = screen.availableGeometry()
@@ -1439,8 +1380,8 @@ class BoardKeysApp(QWidget):
         application = QApplication.instance()
         if application is None:
             raise RuntimeError("Create a QApplication before run()")
-        self._center_window()
         self.show()
+        self._center_window()
         self._tick_timer.start()
         try:
             return int(application.exec())
@@ -1486,7 +1427,6 @@ def main(argv: list[str] | None = None) -> int:
         print("board_keys: cannot read firmware key roles: %s" % exc)
         return 2
     application = QApplication.instance() or QApplication(sys.argv[:1])
-    application.setStyle("Fusion")
     window = BoardKeysApp(catalog=catalog, preferred_port=args.port, initial_baud=args.baud,
                           scale=args.scale if args.scale is not None else layout.DEFAULT_SCALE)
     window.run()

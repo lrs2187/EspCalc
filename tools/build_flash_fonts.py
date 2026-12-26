@@ -26,8 +26,8 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[1]
-TEXT_DIR = ROOT / "design/fonts/EspCalcSans"
-ICON_SOURCE = ROOT / "fonts/FluentSystemIcons-Regular.ttf"
+TEXT_DIR = ROOT / "resources/fonts/EspCalcSans"
+ICON_SOURCE = ROOT / "resources/fonts/FluentSystemIcons/FluentSystemIcons-Regular.ttf"
 DEFAULT_OUT = ROOT / "build/flash_bundle/fonts"
 TEXT_WEIGHTS = ("Regular", "Medium", "Bold")
 ICON_GLYPHS = {
@@ -129,12 +129,12 @@ def main():
         source = TEXT_DIR / ("EspCalcSans-%s.ttf" % weight)
         target = out / source.name
         entry = subset_one(source, target, requested, "text-" + weight.lower())
-        entry["source"] = "design/fonts/EspCalcSans/" + source.name
+        entry["source"] = "resources/fonts/EspCalcSans/" + source.name
         entry["source_sha256"] = sha256(source.read_bytes())
         assets.append(entry)
     icon_codes = set(ICON_GLYPHS.values())
     entry = subset_one(ICON_SOURCE, out / ICON_SOURCE.name, icon_codes, "icons")
-    entry["source"] = "fonts/" + ICON_SOURCE.name
+    entry["source"] = "resources/fonts/FluentSystemIcons/" + ICON_SOURCE.name
     entry["source_sha256"] = sha256(ICON_SOURCE.read_bytes())
     entry["glyph_names"] = ICON_GLYPHS
     assets.append(entry)

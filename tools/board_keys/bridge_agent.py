@@ -57,7 +57,7 @@ _KG_PHYSICAL_TEXT = ",".join(
 
 
 class _KGQuit(Exception):
-    """Raised from poll() so _run_home_live finally/keyboard.close() runs."""
+    """Raised from poll() so the live loop finally/keyboard.close() runs."""
 
 
 class _KGSerialKeyboard:

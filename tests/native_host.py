@@ -2,8 +2,8 @@
 
 Builds firefly_engine.c as a desktop shared library and exposes the same
 minimal API as the MicroPython firefly_native module (plus legacy primitives).
-Host tests install HostNativeModule() as firefly_ui.surface._native to verify
-that the real C layout and whole-frame rasterizer match pure-Python goldens.
+Host tests pass HostNativeModule() to NativeRenderer and call its real C layout
+and clipped rasterizer to verify pixels, bounds, dirty regions and goldens.
 """
 import ctypes
 import os
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE_DIR = ROOT / "native" / "firefly_native"
+NATIVE_DIR = ROOT / "src" / "firefly_native"
 
 c_int32 = ctypes.c_int32
 c_uint8 = ctypes.c_uint8
@@ -25,7 +25,7 @@ class Theme(ctypes.Structure):
     _fields_ = [(name, c_int32) for name in (
         "background", "on_surface", "on_primary", "primary", "outline",
         "outline_variant", "focus", "button_width", "button_height", "focus_outset",
-        "control_container")]
+        "control_container", "field_label")]
 
 
 class Glyph(ctypes.Structure):
@@ -44,7 +44,8 @@ _NODE_FIELDS = (
     "align", "justify", "color", "text_align", "glyph_start", "glyph_count",
     "glyph_index", "font_height", "font_bias", "image_index", "flex", "style",
     "icon", "state", "default_label", "radius", "outline_color", "outline_width",
-    "label_glyph_start", "label_glyph_count", "label_font_height", "label_font_bias", "label_color")
+    "label_glyph_start", "label_glyph_count", "label_font_height", "label_font_bias", "label_color",
+    "right_glyph_index")
 
 
 class Node(ctypes.Structure):
@@ -123,6 +124,12 @@ def load_library():
     lib = ctypes.CDLL(str(output))
     lib.ff_render.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p, c_int32, c_int32]
     lib.ff_render.restype = ctypes.c_int
+    lib.ff_render_clip.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p,
+                                    c_int32, c_int32, ctypes.POINTER(Box)]
+    lib.ff_render_clip.restype = ctypes.c_int
+    lib.ff_render_nodes_clip.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p,
+                                         c_int32, c_int32, ctypes.POINTER(Box), ctypes.POINTER(Box)]
+    lib.ff_render_nodes_clip.restype = ctypes.c_int
     lib.ff_layout.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, ctypes.POINTER(Box)]
     lib.ff_layout.restype = ctypes.c_int
     lib.ff_clear_rgb565.argtypes = [c_void_p, c_int32, c_int32, c_uint32]
@@ -186,6 +193,7 @@ def _marshal(scene):
         n.background = n.color = n.glyph_index = n.image_index = -1
         n.outline_color = n.label_color = -1
         n.label_glyph_start = -1
+        n.right_glyph_index = -1
         n.radius = n.outline_width = 0
         n.label_glyph_count = n.label_font_height = n.label_font_bias = 0
         kind = row[0]
@@ -193,7 +201,7 @@ def _marshal(scene):
             n.background = -1 if row[7] is None else row[7]
             n.direction, n.gap, n.padding = row[8], row[9], row[10]
             n.align, n.justify = row[11], row[12]
-        elif kind in (1, 4):  # TEXT, BUTTON
+        elif kind in (1, 4, 9, 10):  # TEXT, BUTTON, CHECKBOX, SWITCH
             if kind == 1:
                 n.color = -1 if row[7] is None else row[7]
                 n.text_align, n.glyph_start, n.glyph_count = row[8], row[9], row[10]
@@ -202,6 +210,8 @@ def _marshal(scene):
                 n.style, n.icon, n.state = row[7], row[8], row[9]
                 n.glyph_start, n.glyph_count, n.glyph_index = row[10], row[11], row[12]
                 n.font_height, n.font_bias, n.default_label = row[13], row[14], row[15]
+                if len(row) > 16:
+                    n.right_glyph_index = row[16]
         elif kind == 2:  # ICON
             n.color = -1 if row[7] is None else row[7]
             n.glyph_index = row[8]
@@ -230,7 +240,7 @@ def _marshal(scene):
         struct.images = ctypes.cast(image_array, ctypes.POINTER(ImageData))
     for field, value in zip(("background", "on_surface", "on_primary", "primary", "outline",
                             "outline_variant", "focus", "button_width", "button_height", "focus_outset",
-                            "control_container"), theme):
+                            "control_container", "field_label"), theme):
         setattr(struct.theme, field, value)
     return struct, keep
 
@@ -386,6 +396,34 @@ class HostNativeModule:
             raise ValueError("Firefly native render failed")
         # Keep every marshalled buffer alive until after the C call.
         del struct, keep, array
+
+    def render_clip(self, scene, width, height, pixels, surface_width, surface_height, clip):
+        struct, keep = _marshal(scene)
+        array, pointer = _pixel_array(pixels, surface_width, surface_height)
+        x, y, w, h = clip
+        rect = Box(int(x), int(y), int(w), int(h))
+        self.render_calls += 1
+        rc = self.lib.ff_render_clip(ctypes.byref(struct), width, height, pointer,
+                                     surface_width, surface_height, ctypes.byref(rect))
+        if rc != 0:
+            raise ValueError("Firefly native clipped render failed")
+        del struct, keep, array, rect
+
+    def render_nodes_clip(self, scene, width, height, pixels, surface_width, surface_height, clip, node_clips):
+        struct, keep = _marshal(scene)
+        array, pointer = _pixel_array(pixels, surface_width, surface_height)
+        x, y, w, h = clip
+        rect = Box(int(x), int(y), int(w), int(h))
+        if node_clips is None:
+            clips = None
+        else:
+            clips = (Box * len(node_clips))(*[Box(int(r[0]), int(r[1]), int(r[2]), int(r[3])) for r in node_clips])
+        self.render_calls += 1
+        rc = self.lib.ff_render_nodes_clip(ctypes.byref(struct), width, height, pointer,
+                                           surface_width, surface_height, ctypes.byref(rect), clips)
+        if rc != 0:
+            raise ValueError("Firefly native per-node clipped render failed")
+        del struct, keep, array, rect, clips
 
     def layout(self, scene, width, height):
         struct, keep = _marshal(scene)

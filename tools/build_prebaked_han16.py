@@ -6,7 +6,7 @@ table.  This slower-changing
 asset pre-rasters all 3755 GB2312 level-1 (common) Han characters so the usual
 regular16 UI text does not need outline rasterization on first use.
 
-Output: src/firefly_ui/regular16.bin, format FFP1 little endian:
+Output: src/firefly/core/regular16.bin, format FFP1 little endian:
   32-byte header: <4sHHHHIIIII>
     magic b"FFP1", version 1, header_bytes 32, px 16, format_flags 1 (4-bit
     alpha, high nibble first), glyph_count, index_offset, data_offset,
@@ -28,8 +28,8 @@ import struct
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT = ROOT / "design/fonts/EspCalcSans/EspCalcSans-Regular.ttf"
-OUTPUT = ROOT / "src/firefly_ui/regular16.bin"
+FONT = ROOT / "resources/fonts/EspCalcSans/EspCalcSans-Regular.ttf"
+OUTPUT = ROOT / "src/firefly/core/regular16.bin"
 MAGIC = b"FFP1"
 VERSION = 1
 PIXEL_SIZE = 16

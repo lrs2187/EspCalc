@@ -3,9 +3,10 @@
 
 Uses the active USB Serial/JTAG raw REPL (default COM4).  Python source
 src/**/*.py and the whitelisted onboard prebaked mask asset are uploaded:
-src/main.py -> /main.py, src/core -> /core, etc.  Existing unrelated
-files such as /boot.py and /splash_timing.log are not deleted.  Two obsolete
-prototype modules removed from src/mini_apps are pruned from the board.  Requires the
+src/main.py -> /main.py, src/firefly -> /firefly, etc.  Existing unrelated
+files such as /boot.py and /splash_timing.log are not deleted.  Retired
+firefly_ui and mini_apps trees are removed during deployment, and files that
+no longer exist under the managed firefly/views trees are pruned.  Requires the
 ESP-IDF venv's pyserial; no mpremote/esptool dependency.  Uploaded hashes
 are read back and checked.  --reset only requests a MicroPython soft reset;
 it does not perform a hardware reset or switch OTA boot slots.
@@ -21,10 +22,11 @@ import serial
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 CHUNK = 3072
-STALE_MODULES = ('/mini_apps/button_lab.py', '/mini_apps/button_gallery.py')
+STALE_PACKAGES = ('firefly_ui', 'mini_apps')
+MANAGED_PACKAGES = ('firefly', 'views')
 # Binary UI data shipped on internal Flash with the Python package.  The full
 # SD TTF is a separate copied-by-hand asset, deliberately not uploaded here.
-BINARY_ASSETS = ('firefly_ui/regular16.bin',)
+BINARY_ASSETS = ('firefly/core/regular16.bin',)
 
 
 def read_until(ser, marker, timeout):
@@ -168,12 +170,42 @@ def main():
         if bad:
             raise RuntimeError('board read-back mismatch: %r' % bad)
         print('DEPLOY_HASH_VERIFIED files=%d' % len(expected))
-        for stale in STALE_MODULES:
-            if stale not in expected:
-                code = "import os\ntry:\n os.remove(%r)\n print('PRUNED %s')\nexcept OSError:\n pass\n" % (stale, stale)
-                out = repl.execute(code)
-                if out.strip():
-                    print(out.strip())
+        stale_code = [
+            "import os",
+            "def _prune(p):",
+            " try:",
+            "  for e in os.ilistdir(p):",
+            "   c=p+'/'+e[0]",
+            "   if e[1] & 0x4000: _prune(c)",
+            "   else: os.remove(c)",
+            "  os.rmdir(p)",
+            " except OSError:",
+            "  pass",
+            "def _prune_stale(p, expected):",
+            " try:",
+            "  entries=list(os.ilistdir(p))",
+            " except OSError:",
+            "  return",
+            " for e in entries:",
+            "  c=p+'/'+e[0]",
+            "  if e[1] & 0x4000:",
+            "   _prune_stale(c, expected)",
+            "   try: os.rmdir(c)",
+            "   except OSError: pass",
+            "  elif c not in expected:",
+            "   try:",
+            "    os.remove(c)",
+            "    print('PRUNED_STALE '+c)",
+            "   except OSError:",
+            "    pass",
+        ]
+        for stale in STALE_PACKAGES:
+            stale_code.extend(["if '/%s' not in %r: _prune('/%s')" % (stale, tuple(expected), stale),
+                               "print('PRUNED %s')" % stale])
+        stale_code.append("_expected=" + repr(tuple(expected)))
+        for managed in MANAGED_PACKAGES:
+            stale_code.append("_prune_stale('/%s', _expected)" % managed)
+        print(repl.execute("\n".join(stale_code) + "\n").strip())
         print('AFTER ' + repl.execute("import os\nprint(os.listdir('/'))").strip())
         if args.reset:
             # Leave raw REPL, then Ctrl-D performs a MicroPython interpreter

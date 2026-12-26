@@ -16,7 +16,7 @@
 硬件定义见[引脚图](../hardware/pinout.md)和[板卡说明](../hardware/board.md)。实现保持屏与卡同一 SPI3 主机、不同 CS；没有在每帧里重新初始化 SD，也没有调用会释放整条总线的旧 `machine.SPI` 路径。
 
 - `src/core/storage.py` 的 `mount_sd` 用 MicroPython `machine.SDCard(slot=2, width=1, miso=48, mosi=6, sck=18, cs=9, freq=4_000_000)` 建卡并挂载 `/sd`；`release_sd` 负责卸挂、deinit。
-- `native/firefly_native/firefly_native.c` 的 `SharedSPI` 在 ESP-IDF `SPI3_HOST` 上 `spi_bus_add_device`，默认 10 MHz、mode0、无独立 CS（CS 由 ST7789 管）。`write` 最多按 2048 B 分块轮询发送，`stats()` 返回调用次数和字节数；`deinit()` 只移除屏幕设备，不释放 SD 的总线。主机 C 核没有引入 ESP-IDF 依赖。
+- `src/firefly_native/firefly_native.c` 的 `SharedSPI` 在 ESP-IDF `SPI3_HOST` 上 `spi_bus_add_device`，默认 10 MHz、mode0、无独立 CS（CS 由 ST7789 管）。`write` 最多按 2048 B 分块轮询发送，`stats()` 返回调用次数和字节数；`deinit()` 只移除屏幕设备，不释放 SD 的总线。主机 C 核没有引入 ESP-IDF 依赖。
 - `src/core/st7789.py` 接受已有 `bus` 对象，仍负责 DC/RST/CS 与窗口命令；`src/main.py` 先确认 OTA，再挂卡、构造 `SharedSPI(10 MHz)`、用共享总线初始化屏幕。挂卡或共享显示初始化失败时会分别打印 `SD_STORAGE_UNAVAILABLE` 或 `DISPLAY_SHARED_SPI_FAILED`，清理已创建的资源；缺卡时屏幕回退到原有私有 SPI 路径，界面仍可启动并继续使用不需要 SD 的字体层。
 - **实板总线探针**（`build/v03_work/spi_bus_probe.py`）通过：4 MHz 挂 SD 后创建 `SharedSPI`；ST7789 初始化产生 31 次、62 B 总线写；连续三张 153,600 B 整屏帧总线增量均为 **80 次调用、153,611 B**，同时 64 KiB SD 数据读回逐字节一致；再在显示仍使用共享总线时写入并读回 16 KiB 文件也一致。该探针属于本地工作日志，未作为固定自检跟踪。
 - **实际启动**：最终日志打印 `SD_STORAGE_READY ... capacity_bytes=3904897024 sector_bytes=512` 与 `DISPLAY_READY landscape=320x240 spi_hz=10000000 bus=shared`，随后 Splash/Home 正常出帧，无异常。RTC 的电压低标志仍走既有 `--:--` fallback，不是本次字库回归。
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | `src/firefly_ui/regular14.bin` | 414,601 B：32 B 头 + 3,755×14 B 索引 + 361,999 B 掩码；CRC32 `132465920`；SHA-256 `d455a1d89ec5c83f4306400983476be8ddc209c4d62ccf713e284e38b613775f` | `FFP1` v1，小端；按码位排序。每字 advance=14、宽 14–15、高 7–15；覆盖值量化到 4 bit nibble，高 nibble 在前，解码乘 17，最大量化误差 8/255。 |
 | `/sd/fonts/EspCalcSans-Regular.ttf` | 10,742,764 B；34,328 glyph；upem 1000 | 完整字库放 SD；不是启动时加载整个文件。设计稿三套 TTF 合计约 32.2 MB，不适合塞进 OTA 槽。 |
-| `native/firefly_native/firefly_ttf.c/.h` | 平台独立 C11，偏移读取回调 | 解析 sfnt/head/hhea/maxp/hmtx/loca/cmap4与12/glyf 简单+复合轮廓；8×8 非零环绕超采样；24 槽 LRU。主机穷举 34,328 字轮廓通过。 |
+| `src/firefly_native/firefly_ttf.c/.h` | 平台独立 C11，偏移读取回调 | 解析 sfnt/head/hhea/maxp/hmtx/loca/cmap4与12/glyf 简单+复合轮廓；8×8 非零环绕超采样；24 槽 LRU。主机穷举 34,328 字轮廓通过。 |
 | `firefly_native.TTFFont` | Python stream + C 有界缓冲 | 绑定层不暴露裸指针给 Python；默认按 4096 B 块重载，字体栅格器拿单 glyph 偏移。主机无缓冲 ctypes 计数与板端物理读次数含义不同，故分别报告。 |
 | `FontRuntime`（`fonts.py`） | 默认上限 2 MiB / 4096 项 | 按 `(weight, px, codepoint)` 保存带真实 advance 的完整掩码；第二帧优先字典命中，热帧不调用 C TTF。 |
 | `PrebakedFont`（`prebaked.py`） | 一次性读 414,601 B 到内存；正/负查询缓存 | 启动校验头、边界、排序与 CRC；`lookup(cp)` 二分索引并解 nibble。负缓存记住“表中没有”，避免标点等每帧重复二分。 |

@@ -10,14 +10,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT / 'tests'))
 
-from firefly_ui import Navigator, Runtime, fonts, render_tree
-from firefly_ui import surface as surface_backend
-from firefly_ui.key_input import ALPHA_GROUPS, T9_CODE_DIGITS, TextKeyboard, LANGUAGE_CHINESE
-from firefly_ui.t9_input import (PINYIN_JOIN, PINYIN_MAX_LETTERS, LETTER_DIGITS,
+from firefly.core import font as fonts
+from firefly.input_method.key_input import ALPHA_GROUPS, T9_CODE_DIGITS, TextKeyboard, LANGUAGE_CHINESE
+from firefly.input_method.session import InputMethodSession
+from firefly.input_method.t9_service import T9Service
+from firefly.input_method.t9_input import (PINYIN_JOIN, PINYIN_MAX_LETTERS, LETTER_DIGITS,
                                 PinyinComposer, T9Composer, default_pinyin_search,
-                                _pinyin_letters)
-from firefly_ui.renderer import measure_text
-from mini_apps.navigation import HomePage, InputMethodApp
+                                _pinyin_letters, _with_syllable_separators)
+
 
 _spec = importlib.util.spec_from_file_location('t9_keyboard_map_under_test', str(ROOT / 'src/core/keyboard.py'))
 _keyboard = importlib.util.module_from_spec(_spec)
@@ -26,56 +26,11 @@ KEY_ROLES, home_logical_key = _keyboard.KEY_ROLES, _keyboard.home_logical_key
 SHIFT, ALPHA, UP, RIGHT, BACK, OK, LEFT, DOWN, EXE = 3, 4, 5, 6, 9, 10, 11, 12, 52
 DEL, AC = 36, 37
 DIGIT = {1: 43, 2: 44, 3: 45, 4: 38, 5: 39, 6: 40, 7: 33, 8: 34, 9: 35, 0: 48}
-FULL_FONT_DIR = ROOT / 'design' / 'fonts' / 'EspCalcSans'
+FULL_FONT_DIR = ROOT / 'resources' / 'fonts' / 'EspCalcSans'
 REAL_T9_DIR = ROOT / 'resources' / 't9'
 # (Figma ALPHA digit, taps required to reach the concrete letter).
 LETTER_TAPS = {letter: (digit, index + 1) for digit, letters in ALPHA_GROUPS.items()
                for index, letter in enumerate(letters)}
-
-
-def find(root, key):
-    if root.key == key:
-        return root
-    for child in getattr(root, 'children', ()):
-        found = find(child, key)
-        if found is not None:
-            return found
-    return None
-
-
-def digest(surface):
-    return hashlib.sha256(bytes(surface.pixels)).hexdigest()
-
-
-def load_real_lexicon():
-    spec = importlib.util.spec_from_file_location('t9_real_resource_under_test', str(ROOT / 'src/core/t9.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.load_lexicon('zh', 'full', base_dir=str(REAL_T9_DIR))
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 0
-
-    def __call__(self):
-        return self.now
-
-
-class EditorStack:
-    def __init__(self, *, text='', cursor=None, t9_search=None, on_commit=None):
-        page = HomePage()
-        self.runtime = Runtime(page.build('19:42'), 320, 240)
-        self.nav = Navigator(self.runtime, '19:42', root=page, adopt=True)
-        self.clock = FakeClock()
-        self.method = InputMethodApp(text=text, composition='', candidates=(), page_name='测试',
-                                     cursor=cursor, clock=self.clock, t9_search=t9_search,
-                                     on_commit=on_commit)
-        self.nav.push(self.method)
-
-    def press(self, physical_key):
-        self.clock.now += 10
-        return self.nav.handle_key(home_logical_key(KEY_ROLES[physical_key]))
 
 
 # Deliberately contains mixed readings sharing the digit code.  The composer
@@ -108,6 +63,13 @@ def tap_letter(stack, letter):
         stack.clock.now += 600
     for _ in range(taps):
         stack.press(DIGIT[int(digit)])
+
+
+def load_real_lexicon():
+    spec = importlib.util.spec_from_file_location('t9_real_resource_under_test', str(ROOT / 'src/core/t9.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.load_lexicon('zh', 'full', base_dir=str(REAL_T9_DIR))
 
 
 class TextKeyboardChineseTests(unittest.TestCase):
@@ -260,6 +222,180 @@ class PinyinComposerEngineTests(unittest.TestCase):
         self.assertEqual(LETTER_DIGITS, {letter: digit for digit, letters in ALPHA_GROUPS.items() for letter in letters})
 
 
+class FuzzyCompositionDisplayTests(unittest.TestCase):
+    """Candidates may add apostrophes at syllable breaks, never rewrite letters."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.search = default_pinyin_search()
+
+    def composed(self, letters):
+        c = PinyinComposer(search=self.search, renderable=lambda word: True)
+        for ch in letters:
+            self.assertTrue(c.append(ch))
+        self.assertEqual(c.letters, letters)
+        self.assertIsNone(c.error)
+        self.assertTrue(c.entries)
+        return c
+
+    def assert_only_separators_added(self, shown, letters):
+        parts = shown.split(PINYIN_JOIN)
+        self.assertTrue(all(part and all('a' <= ch <= 'z' for ch in part)
+                                for part in parts), shown)
+        self.assertEqual(''.join(parts), letters)
+
+    def assert_all_candidates_preserve_input(self, c):
+        letters, entries = c.letters, c.entries
+        start = c.selected_index
+        for _ in range(len(entries)):
+            word, pinyin = entries[c.selected_index]
+            syllables = pinyin.split(' ')
+            expected = (_with_syllable_separators(letters, syllables)
+                        if len(syllables) > 1 else letters)
+            self.assertEqual(c.composition, expected, word)
+            self.assertLessEqual(c.composition.count(PINYIN_JOIN), max(0, len(syllables) - 1))
+            if _pinyin_letters(pinyin) == letters:
+                self.assertEqual(c.composition, PINYIN_JOIN.join(syllables), word)
+            self.assert_only_separators_added(c.composition, letters)
+            self.assertEqual(c.letters, letters)
+            self.assertEqual(c.entries, entries)
+            self.assertTrue(c.select(1))
+        self.assertEqual(c.selected_index, start)
+        self.assertEqual(c.letters, letters)
+
+    def test_one_edit_fuzzy_results_only_move_separators(self):
+        cases = (('niho', ('鸟', '你好'), 'niho'),
+                 ('huanyng', ('欢迎', '幻影'), 'huan' + PINYIN_JOIN + 'yng'),
+                 ('huanyingx', ('欢迎', '幻影'), 'huan' + PINYIN_JOIN + 'yingx'))
+        for letters, expected, shown in cases:
+            with self.subTest(letters=letters):
+                c = self.composed(letters)
+                self.assertEqual(c.candidates, expected)
+                self.assertTrue(any(_pinyin_letters(p) != letters for _, p in c.entries))
+                self.assertEqual(c.composition, shown)
+                self.assert_all_candidates_preserve_input(c)
+                self.assertEqual(c.candidates, expected)
+        # For niho the selected 你好 reading supplies the boundary after ni;
+        # the single-syllable 鸟 (niao) candidate has no boundary to show.
+        c = self.composed('niho')
+        self.assertTrue(c.select(1))
+        self.assertEqual((c.candidates[c.selected_index], c.composition), ('你好', 'ni' + PINYIN_JOIN + 'ho'))
+        self.assertTrue(c.select(-1))
+        self.assertEqual((c.candidates[c.selected_index], c.composition), ('鸟', 'niho'))
+
+    def test_prefix_completions_add_only_boundary_apostrophes(self):
+        cases = (('huanyin', '欢迎', 'huan' + PINYIN_JOIN + 'yin'),
+                 ('zenm', '怎么', 'zen' + PINYIN_JOIN + 'm'),
+                 ('nih', '你好', 'ni' + PINYIN_JOIN + 'h'))
+        for letters, first_word, shown in cases:
+            with self.subTest(letters=letters):
+                c = self.composed(letters)
+                self.assertEqual(c.candidates[0], first_word)
+                self.assertNotEqual(_pinyin_letters(c.entries[0][1]), letters)
+                self.assertEqual(c.composition, shown)
+                self.assert_all_candidates_preserve_input(c)
+
+    def test_cycling_an_exact_hit_through_fuzzy_neighbours_keeps_letters(self):
+        c = self.composed('nihao')
+        self.assertEqual(c.candidates[0], '你好')
+        self.assertEqual(c.composition, 'ni' + PINYIN_JOIN + 'hao')
+        entries = c.entries
+        different = [i for i, (_, pinyin) in enumerate(entries)
+                     if _pinyin_letters(pinyin) != 'nihao']
+        self.assertTrue(different, 'the ranked lookup should include fuzzy neighbours')
+        self.assert_all_candidates_preserve_input(c)
+        self.assertEqual(c.candidates, tuple(word for word, _ in entries))
+        # 鸟 is single-syllable niao; no break inside the typo nihao.
+        self.assertEqual(entries[different[0]][0], '鸟')
+        self.assertTrue(c.select(different[0]))
+        self.assertEqual(c.composition, 'nihao')
+        # 丝毫 is the one-edit neighbour si hao: its first boundary falls
+        # after the same typed 'ni', so it shows ni’hao, never the corrected si’hao.
+        quoted = next(i for i, (word, _) in enumerate(c.entries) if word == '丝毫')
+        self.assertTrue(c.select(quoted - c.selected_index))
+        self.assertEqual(c.composition, 'ni' + PINYIN_JOIN + 'hao')
+        self.assertTrue(c.select(-quoted))
+        self.assertEqual(c.composition, 'ni' + PINYIN_JOIN + 'hao')
+
+    def test_longer_completion_keeps_exact_breaks_without_adding_letters(self):
+        for word in ('欢迎您', '欢迎光临'):
+            with self.subTest(word=word):
+                c = self.composed('huanying')
+                self.assertEqual(c.candidates[0], '欢迎')
+                self.assertEqual(c.composition, 'huan' + PINYIN_JOIN + 'ying')
+                longer = next(i for i, (entry, _) in enumerate(c.entries) if entry == word)
+                self.assertTrue(c.select(longer))
+                self.assertEqual(c.composition, 'huan' + PINYIN_JOIN + 'ying')
+                self.assert_only_separators_added(c.composition, c.letters)
+                self.assert_all_candidates_preserve_input(c)
+
+    def test_projected_breaks_do_not_depend_on_unmatched_trailing_syllables(self):
+        cases = (('huanyin', ('huan', 'ying', 'nin'), 'huan' + PINYIN_JOIN + 'yin'),
+                 ('huanying', ('huan', 'ying', 'guang', 'lin'), 'huan' + PINYIN_JOIN + 'ying'),
+                 ('huanyng', ('huan', 'ying'), 'huan' + PINYIN_JOIN + 'yng'),
+                 ('huanxing', ('huan', 'jing'), 'huan' + PINYIN_JOIN + 'xing'))
+        for letters, syllables, expected in cases:
+            with self.subTest(letters=letters, syllables=syllables):
+                shown = _with_syllable_separators(letters, syllables)
+                self.assertEqual(shown, expected)
+                self.assertEqual(_pinyin_letters(shown), letters)
+
+    def test_initials_match_one_letter_per_syllable_and_add_only_apostrophes(self):
+        class TwoSyllableMatches:
+            ranked = True
+
+            def search(self, letters, limit=20, renderable=None):
+                return [('你会', 'ni hui'), ('拟好', 'ni hao')] if letters == 'nh' else []
+
+        c = PinyinComposer(search=TwoSyllableMatches(), renderable=lambda word: True)
+        self.assertTrue(c.append('n'))
+        self.assertEqual(c.candidates, ())
+        self.assertEqual(c.composition, 'n')
+        self.assertTrue(c.append('h'))
+        self.assertEqual(c.letters, 'nh')
+        self.assertEqual(c.candidates, ('你会', '拟好'))
+        self.assertEqual(c.composition, 'n' + PINYIN_JOIN + 'h')
+        self.assertTrue(c.select(1))
+        self.assertEqual(c.composition, 'n' + PINYIN_JOIN + 'h')
+        self.assertEqual(c.letters, 'nh')
+        self.assert_only_separators_added(c.composition, 'nh')
+
+    def test_single_syllables_and_end_boundaries_never_add_quotes(self):
+        for letters, syllables in (('nihao', ('niao',)), ('nih', ('nin',)),
+                                    ('a', ('ab', 'cd')), ('ab', ('ab', 'cd'))):
+            with self.subTest(letters=letters, syllables=syllables):
+                shown = _with_syllable_separators(letters, syllables)
+                self.assertEqual(shown, letters)
+                self.assertNotIn(PINYIN_JOIN, shown)
+
+    def test_editor_session_cycles_and_confirms_a_typo_candidate_without_rewriting_input(self):
+        composer = PinyinComposer(search=self.search, renderable=lambda word: True)
+        session = InputMethodSession(text='', service=T9Service(pinyin=composer))
+        now = 100
+        self.assertTrue(session.handle_key('alpha', now)); now += 10
+        self.assertTrue(session.handle_key('digit7', now)); now += 10
+        for letter in 'niho':
+            digit, taps = LETTER_TAPS[letter]
+            if session.t9.keyboard.pending_digit == digit:
+                now += 600
+            for _ in range(taps):
+                self.assertTrue(session.handle_key('digit' + digit, now))
+                now += 10
+        self.assertEqual((session.text, session.composition), ('', 'niho'))
+        self.assertEqual(tuple(session.candidates), ('鸟', '你好'))
+        self.assertEqual(session.selected_index, 0)
+        self.assertTrue(session.handle_key('right', now)); now += 10
+        self.assertEqual((session.selected_index, session.composition), (1, 'ni' + PINYIN_JOIN + 'ho'))
+        self.assertTrue(session.handle_key('left', now)); now += 10
+        self.assertEqual((session.selected_index, session.composition), (0, 'niho'))
+        self.assertTrue(session.handle_key('right', now)); now += 10
+        self.assertEqual(session.composition, 'ni' + PINYIN_JOIN + 'ho')
+        self.assertTrue(session.handle_key('ok', now)); now += 10
+        self.assertEqual((session.text, session.composition, session.candidates), ('你好', '', ()))
+        self.assertTrue(session.handle_key('right', now))
+        self.assertEqual((session.text, session.composition), ('你好', ''))
+
+
 class RealChineseLexiconTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -393,499 +529,6 @@ class RealChineseLexiconTests(unittest.TestCase):
         for word in c.candidates:
             for ch in word:
                 fonts.resolve_glyph('regular16', ch)
-
-
-class ManualPinyinEditorIntegrationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import native_host
-        cls.backend = native_host.HostNativeModule()
-        fonts.install_ttf_fonts(str(FULL_FONT_DIR), backend=cls.backend)
-        surface_backend._native = None
-
-    @classmethod
-    def tearDownClass(cls):
-        fonts.uninstall_ttf_fonts()
-
-    def stack(self, **kwargs):
-        kwargs.setdefault('t9_search', demo_search)
-        return EditorStack(**kwargs)
-
-    def test_manual_66_becomes_n_and_444_becomes_i_before_any_candidate_is_offered(self):
-        s = self.stack(text='')
-        enable_chinese(s)
-        root = s.runtime.view
-        self.assertIsNotNone(find(root, 'status-chinese'))
-        self.assertIsNotNone(find(root, 'status-alpha'))
-        self.assertIsNone(find(root, 'status-english'))
-        self.assertIsNone(find(root, 'input-composition'))
-        s.press(DIGIT[6])
-        m = s.method
-        self.assertEqual((m.t9.letters, m.composition, m.candidates, m.selected_index, m.text, m.dirty),
-                         ('m', 'm', (), None, '', False))
-        s.press(DIGIT[6])
-        self.assertEqual((m.t9.letters, m.composition, m.candidates, m.selected_index), ('n', 'n', ('嗯',), 0))
-        s.press(DIGIT[4])
-        self.assertEqual((m.t9.letters, m.composition, m.candidates), ('ng', 'ng', ()))
-        s.press(DIGIT[4])
-        self.assertEqual((m.t9.letters, m.composition, m.candidates), ('nh', 'nh', ()))
-        s.press(DIGIT[4])
-        self.assertEqual((m.t9.letters, m.composition, m.candidates, m.selected_index), ('ni', 'ni', ('你', '泥'), 0))
-        self.assertEqual(m.text, '')
-        self.assertFalse(m.dirty)
-        root = s.runtime.view
-        self.assertEqual(find(root, 'input-composition').content, 'ni')
-        chips = find(root, 'input-candidates')
-        self.assertEqual([c.label for c in chips.children], ['你', '泥'])
-        self.assertEqual([c.selected for c in chips.children], [True, False])
-        surface = render_tree(root, 320, 240)
-        self.assertEqual((surface.width, surface.height, len(surface.pixels)), (320, 240, 153600))
-
-    def test_shift_keeps_pinyin_lowercase_and_same_key_cycles_the_chosen_letter(self):
-        s = self.stack(text='')
-        enable_chinese(s)
-        s.press(SHIFT)
-        s.press(DIGIT[6])
-        s.press(DIGIT[6])
-        m = s.method
-        self.assertEqual((m.indicators, m.t9.letters, m.composition, m.candidates, m.text),
-                         (('chinese', 'shift', 'alpha'), 'n', 'n', ('嗯',), ''))
-        s.press(DIGIT[6])
-        self.assertEqual((m.t9.letters, m.composition, m.candidates), ('o', 'o', ()))
-        s.press(DIGIT[6])
-        self.assertEqual((m.t9.letters, m.composition), ('m', 'm'))
-
-    def test_left_right_pick_candidates_and_up_down_move_the_caret_only(self):
-        s = self.stack(text='ab')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        s.press(RIGHT)
-        self.assertEqual((s.method.selected_index, s.method.composition), (1, 'ni'))
-        s.press(RIGHT)
-        self.assertEqual((s.method.selected_index, s.method.composition), (0, 'ni'))
-        s.press(LEFT)
-        self.assertEqual((s.method.selected_index, s.method.candidates[s.method.selected_index]), (1, '泥'))
-        cursor = s.method.cursor
-        s.press(UP)
-        s.press(DOWN)
-        self.assertEqual((s.method.cursor, s.method.selected_index, s.method.t9.letters, s.method.composition), (cursor, 1, 'ni', 'ni'))
-        self.assertEqual(s.method.text, 'ab')
-
-    def test_ok_inserts_selected_chinese_candidate_at_caret_and_clears_composition(self):
-        s = self.stack(text='ab', cursor=1)
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        s.press(RIGHT)
-        self.assertEqual(s.method.candidates, ('你', '泥'))
-        s.press(OK)
-        m = s.method
-        self.assertEqual(m.text, 'a泥b')
-        self.assertEqual(m.cursor, 2)
-        self.assertTrue(m.dirty)
-        self.assertEqual((m.composition, m.candidates, m.selected_index), ('', (), None))
-        self.assertFalse(m.t9.active)
-        self.assertIs(s.nav.current, m)
-        root = s.runtime.view
-        self.assertIsNone(find(root, 'input-composition'))
-        self.assertIsNone(find(root, 'input-candidates'))
-        self.assertEqual(find(root, 'input-line-0').content, 'a泥b')
-        caret = find(root, 'input-caret')
-        self.assertEqual((caret.x, caret.width), (8 + measure_text('a泥', 'regular16') + 1, 1))
-        s.press(OK)
-        self.assertEqual(s.nav.current.title, '消息')
-        self.assertEqual(s.nav.current.header, '保存并退出？')
-        self.assertEqual(s.nav.current.message, '是否保存当前修改并退出？')
-        self.assertEqual(s.nav.depth, 3)
-        self.assertEqual(s.nav.titles, ('主页', '测试', '消息'))
-
-    def test_del_walks_back_chosen_letters_then_deletes_text_only_after_composition_is_empty(self):
-        s = self.stack(text='ab')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        s.press(DEL)
-        self.assertEqual((s.method.t9.letters, s.method.candidates, s.method.text), ('n', ('嗯',), 'ab'))
-        self.assertIsNone(s.method.keyboard.pending_digit)
-        s.press(DEL)
-        self.assertEqual((s.method.t9.letters, s.method.composition, s.method.candidates, s.method.selected_index), ('', '', (), None))
-        self.assertEqual(s.method.text, 'ab')
-        self.assertFalse(s.method.dirty)
-        s.press(DEL)
-        self.assertEqual((s.method.text, s.method.cursor), ('a', 1))
-        self.assertTrue(s.method.dirty)
-
-    def test_back_cancels_uncommitted_composition_then_asks_about_dirty_draft(self):
-        s = self.stack(text='ab')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        s.press(BACK)
-        m = s.method
-        self.assertIs(s.nav.current, m)
-        self.assertEqual((m.text, m.cursor, m.composition, m.candidates, m.selected_index), ('ab', 2, '', (), None))
-        self.assertFalse(m.t9.active)
-        self.assertFalse(m.dirty)
-        self.assertEqual(s.nav.titles, ('主页', '测试'))
-        s.press(BACK)
-        self.assertEqual((s.nav.depth, type(s.nav.current).__name__), (1, 'HomePage'))
-        s2 = self.stack(text='ab')
-        enable_chinese(s2)
-        tap_letter(s2, 'n')
-        s2.press(OK)
-        self.assertEqual(s2.method.text, 'ab嗯')
-        self.assertIsNone(s2.method.keyboard.pending_digit)
-        tap_letter(s2, 'n')
-        s2.press(RIGHT)
-        s2.press(BACK)
-        self.assertIs(s2.nav.current, s2.method)
-        self.assertEqual((s2.method.text, s2.method.composition, s2.method.candidates), ('ab嗯', '', ()))
-        self.assertTrue(s2.method.dirty)
-        s2.press(BACK)
-        self.assertEqual(s2.nav.current.title, '消息')
-        self.assertEqual((s2.nav.current.header, s2.nav.current.message), ('放弃修改？', '当前修改尚未确定，返回将丢失这些修改。'))
-
-    def test_ac_asks_and_clears_pinyin_composition_only_after_confirmation(self):
-        s = self.stack(text='')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        s.press(AC)
-        self.assertEqual(s.nav.current.title, '消息')
-        self.assertEqual((s.nav.current.header, s.nav.current.message), ('清空文本？', '是否清空全部输入内容？'))
-        self.assertEqual(s.runtime.focused_key, 'message-confirm')
-        s.press(BACK)
-        self.assertIs(s.nav.current, s.method)
-        self.assertEqual((s.method.t9.letters, s.method.composition, s.method.candidates), ('ni', 'ni', ('你', '泥')))
-        self.assertIsNone(s.method.keyboard.pending_digit)
-        s.press(AC)
-        s.press(OK)
-        self.assertIs(s.nav.current, s.method)
-        self.assertEqual((s.method.text, s.method.cursor, s.method.t9.letters, s.method.composition, s.method.candidates, s.method.selected_index),
-                         ('', 0, '', '', (), None))
-        self.assertEqual(s.method.indicators, ('chinese', 'alpha'))
-
-    def test_alpha_off_or_language_switch_cancels_composition_but_keeps_latches(self):
-        s = self.stack(text='ab')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        s.press(ALPHA)
-        self.assertEqual((s.method.composition, s.method.candidates, s.method.t9.letters, s.method.text), ('', (), '', 'ab'))
-        self.assertEqual(s.method.indicators, ())
-        self.assertEqual(s.method.keyboard.language, 'zh')
-        s.press(ALPHA)
-        self.assertEqual(s.method.indicators, ('chinese', 'alpha'))
-        tap_letter(s, 'n')
-        s.press(DIGIT[7])
-        self.assertEqual((s.method.composition, s.method.candidates, s.method.indicators, s.method.keyboard.language), ('', (), ('english', 'alpha'), 'en'))
-        s.press(DIGIT[9])
-        self.assertEqual((s.method.text, s.method.composition), ('abd', ''))
-        self.assertEqual(s.method.indicators, ('english', 'alpha'))
-
-    def test_tick_expiry_only_ends_the_multi_tap_cycle_not_pinyin_composition(self):
-        s = self.stack(text='')
-        enable_chinese(s)
-        s.press(DIGIT[6])
-        s.press(DIGIT[6])
-        self.assertEqual((s.method.t9.letters, s.method.candidates, s.method.keyboard.pending_digit), ('n', ('嗯',), '6'))
-        s.clock.now += 5000
-        self.assertTrue(s.nav.tick())
-        self.assertEqual((s.method.t9.letters, s.method.composition, s.method.candidates, s.method.keyboard.pending_digit),
-                         ('n', 'n', ('嗯',), None))
-        self.assertFalse(s.nav.tick())
-        s.press(DIGIT[6])
-        self.assertEqual((s.method.t9.letters, s.method.candidates, s.method.keyboard.pending_digit), ('nm', (), '6'))
-
-    def test_lookup_failure_stays_editable_and_ok_without_candidates_still_asks_to_save(self):
-        def flaky(letters):
-            if letters == 'ni':
-                raise OSError('injected flash failure')
-            return DEMO_TABLE.get(letters, ())
-        s = self.stack(text='', t9_search=flaky)
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        m = s.method
-        self.assertEqual((m.t9.letters, m.composition, m.candidates, m.selected_index, m.text), ('ni', 'ni', (), None, ''))
-        self.assertIsInstance(m.t9.error, OSError)
-        render_tree(s.runtime.view, 320, 240)
-        s.press(OK)
-        self.assertEqual((s.nav.current.title, s.nav.current.header), ('消息', '保存并退出？'))
-        s.press(BACK)
-        self.assertIs(s.nav.current, m)
-        self.assertEqual((m.t9.letters, m.composition, m.candidates), ('ni', 'ni', ()))
-        s.press(BACK)
-        self.assertIs(s.nav.current, m)
-        self.assertFalse(m.t9.active)
-        self.assertEqual((m.composition, m.candidates, m.t9.error), ('', (), None))
-
-    def test_exe_accepts_the_selected_candidate_then_inserts_a_newline_only_without_candidates(self):
-        s = self.stack(text='')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        self.assertEqual((s.method.composition, s.method.candidates[:3]), ('ni', ('你', '泥')))
-        s.press(EXE)
-        # EXE accepts the highlighted candidate; it no longer inserts a
-        # newline while candidates are on screen. The editor stays active.
-        self.assertEqual((s.method.text, s.method.cursor, s.method.dirty, s.method.t9.letters,
-                          s.method.composition, s.method.candidates),
-                         ('你', 1, True, '', '', ()))
-        self.assertIsNone(s.method.keyboard.pending_digit)
-        self.assertIsNotNone(find(s.runtime.view, 'input-line-0'))
-        self.assertEqual(find(s.runtime.view, 'input-line-0').content, '你')
-        self.assertIsNone(find(s.runtime.view, 'input-candidates'))
-        self.assertEqual(find(s.runtime.view, 'status-line').content, 'Ln1')
-        self.assertIsNotNone(find(s.runtime.view, 'status-chinese'))
-        # With no composition left, EXE keeps its newline role at the caret.
-        s.press(EXE)
-        self.assertEqual((s.method.text, s.method.cursor, s.method.composition), ('你\n', 2, ''))
-        self.assertEqual((s.method.current_line, find(s.runtime.view, 'status-line').content), (2, 'Ln2'))
-        self.assertEqual((find(s.runtime.view, 'input-caret').x, find(s.runtime.view, 'input-caret').y), (9, 59))
-        # A different highlighted choice can also be accepted with EXE.
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        s.press(RIGHT)
-        self.assertEqual(s.method.candidates[s.method.selected_index], '泥')
-        s.press(EXE)
-        self.assertEqual((s.method.text, s.method.cursor, s.method.composition, s.method.candidates),
-                         ('你\n泥', 3, '', ()))
-        self.assertEqual(find(s.runtime.view, 'status-line').content, 'Ln2')
-
-class RenderedRealChinesePinyinTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import native_host
-        cls.native_host_module = native_host
-        cls.backend = native_host.HostNativeModule()
-
-    def setUp(self):
-        self.saved_backend = surface_backend._native
-        surface_backend._native = None
-        self.fonts_runtime = fonts.install_ttf_fonts(str(FULL_FONT_DIR), backend=self.backend)
-        self.assertEqual(sorted(self.fonts_runtime.faces), ['regular'])
-
-    def tearDown(self):
-        fonts.uninstall_ttf_fonts()
-        surface_backend._native = self.saved_backend
-
-    def press(self, s, physical_key):
-        s.clock.now += 10
-        return s.nav.handle_key(home_logical_key(KEY_ROLES[physical_key]))
-
-    def rendered_check(self, s):
-        root = s.runtime.view
-        surface_backend._native = None
-        pure = render_tree(root, 320, 240)
-        pure_digest = digest(pure)
-        surface_backend._native = self.backend
-        calls_before = self.backend.stats()[0]
-        native = render_tree(root, 320, 240)
-        self.assertGreater(self.backend.stats()[0], calls_before)
-        self.assertEqual(bytes(native.pixels), bytes(pure.pixels))
-        surface_backend._native = None
-        return pure_digest
-
-    def test_manual_64_offers_real_ni_homophones_and_fifth_is_the_fixed_ni_glyph(self):
-        s = EditorStack(text='')
-        enable_chinese(s)
-        for _ in range(2):
-            s.press(DIGIT[6])
-        for _ in range(3):
-            s.press(DIGIT[4])
-        m = s.method
-        self.assertEqual(m.t9.letters, 'ni')
-        self.assertEqual(m.composition, 'ni')
-        self.assertEqual(m.candidates, ('你', '泥', '尼', '拟', '逆', '暱', '腻', '妮', '孴', '霓', '倪', '溺', '棿', '妳', '年', '你们', '您', '年代', '牛', '年轻'))
-        # Exact ni readings only: former mixed digit-code neighbours 米/密 are
-        # gone. Exact-frequency homophones lead; the remaining slots are
-        # forward completions (nian/nin/niu readings) from the fuzzy layer.
-        # The repaired 尼 glyph is candidate three; fifth is 逆, whose glyph
-        # and all visible chips are pinned by the strip golden.
-        self.assertEqual((m.candidates[2], m.candidates[4]), ('尼', '逆'))
-        self.assertNotIn('米', m.candidates)
-        self.assertGreater(self.fonts_runtime.misses, 0)  # candidate probing warmed real TTF masks
-        self.assertEqual(self.rendered_check(s), '50cb69c8b1f5cee9c9ba53b1847172f1c2564b997f86b509ded417e2866f3e36')
-        for expected in (1, 2):
-            s.press(RIGHT)
-            self.assertEqual((m.selected_index, m.candidates[m.selected_index], m.composition), (expected, m.candidates[expected], 'ni'))
-        self.assertEqual(m.candidates[m.selected_index], '尼')
-        pure_selected = self.rendered_check(s)
-        self.assertIsInstance(pure_selected, str)
-        s.press(OK)
-        self.assertEqual((m.text, m.cursor, m.composition, m.candidates, m.dirty), ('尼', 1, '', (), True))
-        self.assertEqual(find(s.runtime.view, 'input-line-0').content, '尼')
-        self.assertEqual(self.rendered_check(s), '69cb0aa3277b03025a80f411064eda819cc7fe2e3f45851b383bd08aad0e5c97')
-
-    def test_real_editor_scrolls_all_ni_chips_and_tracks_the_selected_reading(self):
-        s = EditorStack(text='')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        m = s.method
-        self.assertEqual((m.composition, m.candidates[:5]), ('ni', ('你', '泥', '尼', '拟', '逆')))
-        initial_chips = find(s.runtime.view, 'input-candidates').children
-        self.assertGreater(len(initial_chips), 4)
-        self.assertEqual([chip.label for chip in initial_chips], list(m.candidates[:len(initial_chips)]))
-        self.assertEqual([chip.selected for chip in initial_chips], [True] + [False] * (len(initial_chips) - 1))
-        self.assertEqual(self.rendered_check(s), '50cb69c8b1f5cee9c9ba53b1847172f1c2564b997f86b509ded417e2866f3e36')
-        for expected in range(1, len(m.candidates)):
-            s.press(RIGHT)
-            chips = find(s.runtime.view, 'input-candidates').children
-            self.assertEqual(m.selected_index, expected)
-            labels = [chip.label for chip in chips]
-            start = m.candidates.index(labels[0])
-            self.assertEqual(labels, list(m.candidates[start:start + len(chips)]))
-            self.assertIn(m.candidates[expected], [chip.label for chip in chips])
-            self.assertEqual([chip.label for chip in chips if chip.selected], [m.candidates[expected]])
-            # Exact homophones keep the typed reading 'ni'. Forward
-            # completions such as 年 spell their full highlighted reading.
-            self.assertEqual(m.composition, m.t9.entries[expected][1].replace(' ', PINYIN_JOIN))
-            render_tree(s.runtime.view, 320, 240)
-        self.assertEqual((m.selected_index, m.candidates[m.selected_index], m.composition), (19, '年轻', 'nian' + PINYIN_JOIN + 'qing'))
-        s.press(RIGHT)
-        self.assertEqual((m.selected_index, m.composition), (0, 'ni'))
-        self.assertEqual(self.rendered_check(s), '50cb69c8b1f5cee9c9ba53b1847172f1c2564b997f86b509ded417e2866f3e36')
-
-    def test_real_nihao_manual_spelling_inserts_chinese_at_caret(self):
-        s = EditorStack(text='')
-        enable_chinese(s)
-        for ch in 'nihao':
-            tap_letter(s, ch)
-            m = s.method
-            if ch == 'h':
-                self.assertEqual(m.t9.letters, 'nih')
-                self.assertEqual(m.candidates, ('你好', '泥灰岩', '你', '您', '牛', '泥', '尼', '拟', '捏', '扭', '镍', '鑷', '拰', '涅', '钀', '纽', '妞', '钮'))
-                self.assertEqual(m.composition, 'ni' + PINYIN_JOIN + 'hao')
-            if ch == 'a':
-                self.assertEqual(m.t9.letters, 'niha')
-                self.assertEqual(m.candidates, ('你好', '泥沙', '尼亚', '泥巴', '尼玛', '嘻哈'))
-        m = s.method
-        self.assertEqual(m.t9.letters, 'nihao')
-        self.assertEqual(m.candidates, ('你好', '鸟', '丝毫', '爱好', '一号', '极好', '自豪', '记号', '旗号', '你老', '利好', '您好', '七号', '几号'))
-        self.assertEqual(m.composition, 'ni' + PINYIN_JOIN + 'hao')
-        self.assertEqual((m.selected_index, m.text, m.dirty), (0, '', False))
-        render_tree(s.runtime.view, 320, 240)
-        self.press(s, OK)
-        self.assertEqual((m.text, m.cursor, m.composition, m.candidates), ('你好', 2, '', ()))
-        self.assertTrue(m.dirty)
-        self.assertEqual(find(s.runtime.view, 'input-line-0').content, '你好')
-        render_tree(s.runtime.view, 320, 240)
-        self.assertIsNotNone(find(s.runtime.view, 'status-chinese'))
-        self.assertIsNotNone(find(s.runtime.view, 'status-alpha'))
-        self.assertIsNone(find(s.runtime.view, 'status-english'))
-
-    def test_real_default_fuzzy_appends_prefix_completions_after_exact_homophones(self):
-        s = EditorStack(text='')
-        enable_chinese(s)
-        tap_letter(s, 'n')
-        tap_letter(s, 'i')
-        m = s.method
-        self.assertEqual(m.candidates[:14], ('你', '泥', '尼', '拟', '逆', '暱', '腻', '妮', '孴', '霓', '倪', '溺', '棿', '妳'))
-        self.assertEqual(m.candidates[14:], ('年', '你们', '您', '年代', '牛', '年轻'))
-        self.assertEqual(len(m.candidates), 20)
-        self.assertTrue(all(_pinyin_letters(p) == 'ni' for _, p in m.t9.entries[:14]))
-        self.assertTrue(all(_pinyin_letters(p).startswith('ni') and len(_pinyin_letters(p)) > 2 for _, p in m.t9.entries[14:]))
-        for _ in range(14):
-            s.press(RIGHT)
-        self.assertEqual((m.selected_index, m.candidates[m.selected_index], m.composition), (14, '年', 'nian'))
-        self.assertIsNotNone(find(s.runtime.view, 'input-candidates'))
-        s.press(OK)
-        self.assertEqual((m.text, m.cursor, m.composition, m.candidates), ('年', 1, '', ()))
-        self.assertEqual(find(s.runtime.view, 'input-line-0').content, '年')
-
-    def test_real_welcome_is_first_for_exact_typing_and_one_omitted_letter_typo(self):
-        s = EditorStack(text='')
-        enable_chinese(s)
-        for ch in 'huanying':
-            tap_letter(s, ch)
-        m = s.method
-        self.assertEqual(m.candidates, ('欢迎', '幻影', '欢迎您', '欢迎光临', '环境', '患病', '汉英', '欢庆', '唤醒', '环形', '缓刑', '观影', '专营', '还清'))
-        self.assertEqual((m.selected_index, m.composition), (0, 'huan' + PINYIN_JOIN + 'ying'))
-        s.press(BACK)
-        self.assertEqual((m.text, m.composition, m.candidates), ('', '', ()))
-        for ch in 'huanyin':
-            tap_letter(s, ch)
-        self.assertEqual(m.t9.letters, 'huanyin')
-        self.assertEqual(m.candidates, ('欢迎', '幻影', '欢迎您', '欢迎光临', '原因', '婚姻', '观音', '话音', '援引', '欢心', '元音', '欢欣', '混音'))
-        self.assertEqual((m.selected_index, m.composition), (0, 'huan' + PINYIN_JOIN + 'ying'))
-        s.press(OK)
-        self.assertEqual((m.text, m.cursor, m.dirty), ('欢迎', 2, True))
-        self.assertEqual(find(s.runtime.view, 'input-line-0').content, '欢迎')
-
-    def test_home_menu_field_editor_real_chinese_commit_and_reopen_preserves_unicode(self):
-        page = HomePage()
-        rt = Runtime(page.build('19:42'), 320, 240)
-        nav = Navigator(rt, '19:42', root=page, adopt=True)
-        self.assertEqual(rt.focused_key, 'home-calculator')
-        self.assertTrue(nav.handle_key('down'))
-        self.assertEqual(rt.focused_key, 'home-menu')
-        self.assertTrue(nav.handle_key('ok'))
-        menu = nav.current
-        self.assertEqual((menu.title, nav.titles), ('主菜单', ('主页', '主菜单')))
-        self.assertEqual((rt.focused_key, menu.field_value), ('menu-field', 'Text'))
-        nav.handle_key('ok')
-        method = nav.current
-        self.assertIsInstance(method, InputMethodApp)
-        self.assertEqual((method.title, nav.titles, method.indicators), ('测试', ('主页', '主菜单', '测试'), ()))
-        for key in (ALPHA, DIGIT[7]):
-            nav.handle_key(home_logical_key(KEY_ROLES[key]))
-        status = rt.view.children[0]
-        self.assertEqual((status.page_name, status.parent_page_name, status.indicators), ('测试', '主菜单', ('chinese', 'alpha')))
-        self.assertIsNotNone(find(rt.view, 'status-chinese'))
-        self.assertIsNone(find(rt.view, 'status-english'))
-        def tap(ch):
-            digit, taps = LETTER_TAPS[ch]
-            for _ in range(taps):
-                nav.handle_key(home_logical_key(KEY_ROLES[DIGIT[int(digit)]]))
-        tap('n')
-        probe_n = (method.t9.letters, method.composition, method.candidates[:2])
-        tap('i')
-        probe_ni = (method.t9.letters, method.composition, method.candidates[:3], len(method.candidates))
-        # RIGHT selects the next homophone and ends the same-key i cycle; the
-        # following h is another digit-4 letter but a fresh insert, not a cycle.
-        nav.handle_key('right')
-        self.assertEqual(method.selected_index, 1)
-        for ch in 'hao':
-            if ch == 'h':
-                self.assertIsNone(method.keyboard.pending_digit)
-            tap(ch)
-        self.assertEqual(probe_n, ('n', 'n', ('嗯',)))
-        self.assertEqual(probe_ni, ('ni', 'ni', ('你', '泥', '尼'), 20))
-        self.assertEqual(method.t9.letters, 'nihao')
-        self.assertEqual(method.composition, 'ni' + PINYIN_JOIN + 'hao')
-        self.assertEqual(len(method.candidates), 14)
-        self.assertEqual((method.candidates[:2], method.selected_index), (('你好', '鸟'), 0))
-        self.assertEqual((nav.current, rt.focused_key, method.dirty), (method, None, False))
-        render_tree(rt.view, 320, 240)
-        # First OK commits the highlighted candidate into the draft, not to Menu.
-        nav.handle_key('ok')
-        self.assertEqual((method.text, method.cursor, method.composition, method.candidates, method.dirty, menu.field_value), ('Text你好', 6, '', (), True, 'Text'))
-        render_tree(rt.view, 320, 240)
-        # A second OK with no candidates asks whether to save and exit.
-        nav.handle_key('ok')
-        dialog = nav.current
-        self.assertEqual((dialog.title, nav.titles[-1], dialog.header, dialog.message), ('消息', '消息', '保存并退出？', '是否保存当前修改并退出？'))
-        self.assertEqual((rt.focused_key, nav._parent_title()), ('message-confirm', '测试'))
-        render_tree(rt.view, 320, 240)
-        nav.handle_key('ok')
-        self.assertEqual((nav.current, nav.titles), (menu, ('主页', '主菜单')))
-        self.assertEqual((menu.field_value, rt.focused_key, rt.last_action), ('Text你好', 'menu-field', 'confirm'))
-        self.assertEqual(menu.field_value.encode('utf-8'), b'Text\xe4\xbd\xa0\xe5\xa5\xbd')
-        field = find(rt.view, 'menu-field')
-        self.assertEqual(field.value, 'Text你好')
-        self.assertEqual(render_tree(rt.view, 320, 240).width, 320)
-        # Reopening restores the real Chinese value and starts with hidden latches.
-        nav.handle_key('ok')
-        again = nav.current
-        self.assertIsInstance(again, InputMethodApp)
-        self.assertEqual((again.title, again.text, again.original_text, again.cursor, again.dirty), ('测试', 'Text你好', 'Text你好', 6, False))
-        self.assertEqual((again.composition, again.candidates, again.indicators), ('', (), ()))
-        self.assertIsNone(find(rt.view, 'input-candidates'))
-        render_tree(rt.view, 320, 240)
-        nav.handle_key('back')
-        self.assertIs(nav.current, menu)
-        self.assertEqual(menu.field_value, 'Text你好')
 
 
 if __name__ == '__main__':

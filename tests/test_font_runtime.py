@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Host integration tests: baked masks + on-demand full TTF through native layout/render."""
-import hashlib
+"""Host tests for baked masks, trimmed TTF loading, glyph fallback, and bounded caches."""
 import shutil
 import sys
 import tempfile
@@ -9,14 +8,13 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "src"))
 import native_host
-from test_ui_host import digest
-from firefly_ui import Box, Text, layout_tree, render_tree, theme
-from firefly_ui import _assets, fonts
-from firefly_ui.renderer import measure_text
-from firefly_ui import surface as surface_backend
+from firefly.core import assets as _assets
+from firefly.core import font as fonts
+from firefly.core.font import measure_text
 
-FONT_DIR = ROOT / "design" / "fonts" / "EspCalcSans"
+FONT_DIR = ROOT / "resources" / "fonts" / "EspCalcSans"
 
 
 def baked_width(text, font):
@@ -64,12 +62,10 @@ class FontRuntimeHostTests(unittest.TestCase):
 
     def setUp(self):
         fonts.uninstall_ttf_fonts()
-        self.saved_backend = surface_backend._native
         self.runtime = None
 
     def tearDown(self):
         fonts.uninstall_ttf_fonts()
-        surface_backend._native = self.saved_backend
         if self.runtime is not None:
             self.runtime.close()
 
@@ -200,80 +196,6 @@ class FontRuntimeHostTests(unittest.TestCase):
             fonts.uninstall_ttf_fonts()
             shutil.rmtree(temporary)
 
-
-class ChineseNativeRenderHostTests(unittest.TestCase):
-    def setUp(self):
-        self.saved_backend = surface_backend._native
-        self.native = native_host.HostNativeModule()
-        surface_backend._native = self.native
-        self.runtime = fonts.install_ttf_fonts(str(FONT_DIR), backend=self.native)
-
-    def tearDown(self):
-        fonts.uninstall_ttf_fonts()
-        surface_backend._native = self.saved_backend
-
-    def tree(self):
-        return Box(width=300, height=160, padding=8, gap=2, direction="vertical",
-                   background=theme.BACKGROUND, children=[
-                       Text("\u6c38\u5b57\u7b97\u6cd5\u4f60\u597d\u4e16\u754c", font="regular24", color=theme.ON_SURFACE),
-                       Text("\u5b8c\u6574\u5b57\u5e93ABC\u6c38", font="regular32", color=theme.PRIMARY),
-                       Text("\u4e16\u754c\uff0cEspCalc\u3002", font="regular14", color=theme.ON_SURFACE),
-                   ])
-
-    def test_ttf_native_layout_uses_real_advances_and_clips_to_tree(self):
-        root = self.tree()
-        native = layout_tree(root, 300, 160)
-        self.assertEqual((native.x, native.y, native.width, native.height), (0, 0, 300, 160))
-        first, second, third = native.children
-        self.assertEqual((first.x, first.y, first.width, first.height), (8, 8, 192, 33))
-        self.assertEqual((second.x, second.y, second.width, second.height),
-                         (8, 43, measure_text(second.node.content, "regular32"), 42))
-        self.assertEqual((third.x, third.y), (8, 87))
-        self.assertEqual((third.width, third.height),
-                         (measure_text(third.node.content, "regular14"), 20))
-        self.assertEqual(measure_text("\u6c38\u5b57\u7b97\u6cd5\u4f60\u597d\u4e16\u754c", "regular24"), 192)
-        self.assertEqual(measure_text("\u4e16\u754c\uff0cEspCalc\u3002", "regular14"), third.width)
-
-    def test_native_and_pure_render_match_warm_frames_and_zero_io(self):
-        root = self.tree()
-        native = render_tree(root, 320, 240)
-        face = self.runtime.faces["regular"]
-        after_cold = face.font.stats()
-        after_cold_io = face.font.io_stats()
-        self.assertGreater(after_cold[4], 0)
-        self.assertGreater(after_cold_io[1], 0)
-        self.assertEqual((self.native.render_calls, self.native.layout_calls), (1, 0))
-        cold_hits, cold_misses = self.runtime.hits, self.runtime.misses
-        self.assertEqual(cold_hits, 0)
-        self.assertEqual(cold_misses, after_cold[0])
-        self.assertEqual(self.runtime.io_errors, 0)
-        self.assertEqual(len(bytes(native.pixels)), 320 * 240 * 2)
-        surface_backend._native = None
-        pure = render_tree(root, 320, 240)
-        self.assertEqual(bytes(native.pixels), bytes(pure.pixels))
-        surface_backend._native = self.native
-        warm = render_tree(root, 320, 240)
-        self.assertEqual(bytes(native.pixels), bytes(warm.pixels))
-        self.assertEqual(face.font.stats(), after_cold, "whole second frame hits Python cache, no raster or C font read")
-        self.assertEqual(face.font.io_stats(), after_cold_io)
-        self.assertEqual(self.runtime.misses, cold_misses)
-        self.assertGreater(self.runtime.hits, cold_hits)
-        self.assertEqual(self.runtime.io_errors, 0)
-        self.assertEqual((self.native.render_calls, self.native.layout_calls), (2, 0))
-        self.assertGreater(len(set(bytes(native.pixels))), 2)
-        ink = bytes(native.pixels).count((theme.PRIMARY & 0xffff).to_bytes(2, "big"))
-        self.assertGreater(ink, 0)
-        self.assertEqual(digest(native),
-                         "97e82a949448e63aadeab298c048fbf5779726ce665136373b0218d4c51f41c7")
-        self.assertEqual(len(bytes(native.pixels)), 153600)
-
-    def test_missing_ttf_rejects_only_unbaked_text_without_breaking_old_ui(self):
-        fonts.uninstall_ttf_fonts()
-        with self.assertRaisesRegex(ValueError, "baked subset only"):
-            render_tree(self.tree(), 320, 240)
-        fallback = render_tree(Box(width=40, height=30, background=theme.BACKGROUND,
-                                   children=[Text("OK", font="regular14", color=theme.ON_SURFACE)]), 40, 30)
-        self.assertEqual(len(bytes(fallback.pixels)), 40 * 30 * 2)
 
 
 if __name__ == "__main__":

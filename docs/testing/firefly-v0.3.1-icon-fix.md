@@ -7,11 +7,11 @@
 ## 1. 真机「快应用」为什么糊；不是字号太小
 
 - Home 的快应用图标来自 [`src/firefly_ui/_assets.py`](../../src/firefly_ui/_assets.py) 的静态烘焙 mask，不走 SD TTF。旧生成器把只有 20 px 母版的 `FluentSystemIcons-Resizable.ttf` 强缩到 16 px；不是官方 16 px 光学尺寸，斜菱形、设置内圈等细节被挤糊/缺笔。用户放大图对应该烘焙资产缺陷，不是 TFT、字号太小或动态 TTF 导致。
-- 审计时另发现真实 C TTF 缺陷：[`native/firefly_native/firefly_ttf.c`](../../native/firefly_native/firefly_ttf.c) 的 `flatten_contour` 追加 on-curve 点后漏 `p0 = p1`，圆角/孔轮廓会生成伪弦与斜细线。已修并加 Pillow/FreeType 对照。它不解释当前静态 Home 图标，但会影响今后动态字体的带孔字形。
+- 审计时另发现真实 C TTF 缺陷：[`src/firefly_native/firefly_ttf.c`](../../src/firefly_native/firefly_ttf.c) 的 `flatten_contour` 追加 on-curve 点后漏 `p0 = p1`，圆角/孔轮廓会生成伪弦与斜细线。已修并加 Pillow/FreeType 对照。它不解释当前静态 Home 图标，但会影响今后动态字体的带孔字形。
 
 ## 2. 修复：统一官方固定字号 Regular 20 px
 
-将官方固定字号 `fonts/FluentSystemIcons-Regular.ttf`（2,574,604 B，UPM 500）加入仓内，与 Resizable 并存。[`tools/build_ui_assets.py`](../../tools/build_ui_assets.py) 的 `ICON_FONT` 改指固定 Regular，以 20 px 直接光栅，不再强缩。最终五个图标框均 20×20：
+将官方固定字号 `resources/fonts/FluentSystemIcons/FluentSystemIcons-Regular.ttf`（2,574,604 B，UPM 500）加入仓内，与 Resizable 并存。[`tools/build_ui_assets.py`](../../tools/build_ui_assets.py) 的 `ICON_FONT` 改指固定 Regular，以 20 px 直接光栅，不再强缩。最终五个图标框均 20×20：
 
 | 名称 | 官方字形 | 码位 | mask |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 ## 4. 许可与 VFS 0.9 MiB 是什么
 
-- Fluent System Icons 为 MIT，Copyright (c) 2020 Microsoft Corporation。已读用户给的 `E:\Projects\Misc\fluentui-system-icons\LICENSE` 并复制为 [`fonts/FluentSystemIcons-LICENSE.txt`](../../fonts/FluentSystemIcons-LICENSE.txt)。Regular SHA-256 `a69c1ba05e2e904b70ac0afceda4dd308c18ee267f8a0a6c990dad49fcc6c24b`；许可 SHA-256 `9be360c19bf5502c7927a6ca365a7504b620b408cdf6e3e2413fa63a325bd381`。先前文档称没独立许可是过时，已改。
+- Fluent System Icons 为 MIT，Copyright (c) 2020 Microsoft Corporation。已读用户给的 `E:\Projects\Misc\fluentui-system-icons\LICENSE` 并复制为 [`resources/fonts/FluentSystemIcons/FluentSystemIcons-LICENSE.txt`](../../resources/fonts/FluentSystemIcons/FluentSystemIcons-LICENSE.txt)。Regular SHA-256 `a69c1ba05e2e904b70ac0afceda4dd308c18ee267f8a0a6c990dad49fcc6c24b`；许可 SHA-256 `9be360c19bf5502c7927a6ca365a7504b620b408cdf6e3e2413fa63a325bd381`。先前文档称没独立许可是过时，已改。
 - 约 0.9 MiB 是片上 Flash 的 MicroPython VFS 已用空间，不是 RAM/SD/固件代码。修复前 `statvfs('/')`：total 11,599,872 B=11.0625 MiB，used 954,368 B=0.91015625 MiB≈8.23%，free 10,645,504 B。当时 24 个内部普通文件字节和 839,428 B：regular14.bin 414,601；_assets.py 322,929；其余代码/启动/日志101,898。已用比文件和多114,940 B，是 FAT 分配块/目录等元数据。vfs 分区从0x4F0000到Flash尾，不是全16MiB可用；另有 bootloader/表/ota槽等。完整10.7MB TTF和T9约2MB在SD，不计入。
 - v0.3.1 最终部署后清点：部署22文件891,133 B+boot.py139 B+/splash_timing.log510 B=891,782 B。_assets.py 375,403 B（比旧+52,474 B，主要新 regular16）；regular14.bin 仍414,601 B。`statvfs('/')`块4096 B，f_blocks2832，f_bfree2586：已用246块=1,007,616 B=0.9609375 MiB≈0.96 MiB（8.69%），free10,592,256 B。已用减文件和约115,834 B是元数据/块开销。最终 _assets.py SHA-256 `b585df62fe3de38f98c6e627cb20b035cbc67175f5d32350a04dcb967ff18ff9`；regular14.bin 仍 `d455a1d89ec5c83f4306400983476be8ddc209c4d62ccf713e284e38b613775f`。
 

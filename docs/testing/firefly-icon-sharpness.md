@@ -4,7 +4,7 @@
 
 ## 1. 根因：20 px 轮廓只有亚像素宽，原生覆盖率未拉满
 
-当前 Home 的图标不是运行时 `TTFFont` 绘制，而是启动场景时使用的 `src/firefly_ui/_assets.py` 静态 mask。旧版已改用官方 `fonts/FluentSystemIcons-Regular.ttf` 的五个 20 px 光学字形；每项元组的前五项 `(20,17,0,3,20)`（右箭头）、`(20,18,0,2,20)`（计算器/快应用/主菜单）、`(20,19,0,1,20)`（设置）表示 20 px 字形框与 advance，并无 16 px 强缩。
+当前 Home 的图标不是运行时 `TTFFont` 绘制，而是启动场景时使用的 `src/firefly_ui/_assets.py` 静态 mask。旧版已改用官方 `resources/fonts/FluentSystemIcons/FluentSystemIcons-Regular.ttf` 的五个 20 px 光学字形；每项元组的前五项 `(20,17,0,3,20)`（右箭头）、`(20,18,0,2,20)`（计算器/快应用/主菜单）、`(20,19,0,1,20)`（设置）表示 20 px 字形框与 advance，并无 16 px 强缩。
 
 问题出在 Pillow/FreeType 在 1× 直接生成轮廓的 coverage：细斜线、圆弧、齿轮外沿的宽度接近或小于 1 像素，大量像素只有部分 alpha；再与浅色底混合就显得发灰、毛糙。旧图标的设置齿轮最大 alpha 只有 243/255，整颗没有任何全不透明像素；计算器、快应用、列表也只有少量全色像素。这是栅格对比度问题，不是屏幕上传丢行、RGB565 换色或 TTF 解析错误。
 

@@ -1,6 +1,8 @@
 # EspCalc 文档
 
-这里是项目的文字资料入口。根目录的 [README](../README.md) 给出项目概览，本目录按“硬件事实 → 设计与原型 → 实测证据 → 固件操作”组织；可运行源码在 [src](../src/)，原始 EDA 工程在 [EspCalcEDA](../EspCalcEDA/)，字体资产及其自包含说明在 [design/fonts](../design/fonts/README.md)。
+这里是项目的文字资料入口。
+
+> **当前实现（2026-12-26）**：请以 [Firefly 新架构与实施记录](firefly.md) 为准。默认入口已是用户层的 `src/startup.py` `DeviceShell` → `src/app.py` `EspCalcApp`（retained 控件树、Property 脏区、C `NativeRenderer` 裁剪、`show_region`）；旧 `firefly_ui`/`mini_apps` 已退役删除，旧测试和预览脚本只留下历史文档中的记录。下文 v0.2、§7.14 与旧包链接是当时的归档，不代表当前目录或板载状态。根目录的 [README](../README.md) 给出项目概览，本目录按“硬件事实 → 设计与原型 → 实测证据 → 固件操作”组织；可运行源码在 [src](../src/)，原始 EDA 工程在 [EspCalcEDA](../EspCalcEDA/)，字体资产及其自包含说明在 [resources/fonts](../resources/fonts/README.md)。
 
 ## 硬件
 
@@ -12,7 +14,7 @@
 
 ## 软件设计基线（v0.2）
 
-设计基线保留原编号并按主题拆成三份；基线章节标为 v0.2 属历史归档。**当前板载进度以 [Firefly UI §7.14](design/firefly-ui.md#statusbar-theme-current) 为准：2026-12-20 已部署 §7.14 Python UI（33 文件/1,340,549 B）与更新片上词库，底层为 §7.13 修复 TTF 裁剪的 `0.3.1-native-font` 固件（§7.14 未改 C/未重烧）；主机 13 套 233 项（230 通过、3 旧 Figma 参考跳过），实板 26 golden 检查点 PASS 后再次硬复位 live。** Button/TextField/InputSelect/通用 InputMethod/MessageBox/测试 Menu/Navigator/真实键盘/隐藏式状态指示/原子配色主题均接入。中文与英文同样多击选具体字母，默认从手选字母精确词频→前缀补全→一位近邻召回并过滤可绘字形（≤20）；OK/EXE 接受候选，无候选 EXE 换行，KEY8/14 整页并跟随光标，编辑器状态栏显示 Ln 绝对视觉行。词库 40,059 条但非完备，无整句语义/学习/换位纠错。§7.7–§7.13 为历史里程碑。
+设计基线保留原编号并按主题拆成三份；基线章节标为 v0.2 属历史归档。**这里的 2026-12-20 §7.14 进度、旧 Runtime/整帧引擎与旧包路径均已被 2026-12-26 的 retired Firefly 取代，请以 [Firefly 新架构](firefly.md) 为准。**
 
 | 文档 | 原章节 | 内容 |
 | --- | --- | --- |
@@ -22,13 +24,13 @@
 
 同日另有 [Figma 按键图定义与 PCB 键位对应（当前稿）](design/keymap.md)：逐键记录 Figma `Board` 键盘框 50 个实例的主标、ALPHA/SHIFT 副标、18 个符号空位和底行占位；并按用户提供的 PCB 位号布局图绑定到 `KEY3`～`KEY52` 与实测 `ROW/COL`，附完整反查索引和[布局图原件](assets/keyboard-pcb-layout.png)。稿件仍有空位；ALPHA 字母组已用于实际输入。**当前 §7.14 已实现 ALPHA 下 KEY33 切换中/英文、Shift/Alpha 锁存及中英文数字组多击选字母；KEY8/14 新增为编辑器整页滚动键**；底部 X/Y/Z、符号副标及其余键仍未分配。
 
-## Firefly UI 原型（已实现部分）
+## 旧 Firefly 原型与里程碑（历史归档；当前实现见 [Firefly 新架构](firefly.md)）
 
 | 文档 | 内容 | 实现/测试 |
 | --- | --- | --- |
-| [Firefly UI、Splash 与 Home](design/firefly-ui.md) | 声明式节点、Button 新配色、TextField/InputSelect、通用 InputMethod/MessageBox 与导航、Home/Splash/Menu 的 Figma 坐标与色板、24 px 浅色 StatusBar、原始色原子→语义主题、真实键盘（23 个绑定键、500 ms 多击、手选中文拼音、精确/前缀/一位近邻候选、OK/EXE 接收、KEY8/14 整页跟随、Ln 行号、128 行草稿、DEL/AC/光标/保存确认）、v0.2 C 场景编译/native 布局/整帧绘制、三层字体、裁剪 TTF 流式解析/prebaked regular16、原生裁剪 mask 修复与实板部署证据；并保留历史证据、限制与预览。 | [src/firefly_ui](../src/firefly_ui/)、[t9_input.py](../src/firefly_ui/t9_input.py)、[key_input.py](../src/firefly_ui/key_input.py)、[native_scene.py](../src/firefly_ui/native_scene.py)、[fonts.py](../src/firefly_ui/fonts.py)、[prebaked.py](../src/firefly_ui/prebaked.py)、[core/t9.py](../src/core/t9.py)、[C 引擎](../native/firefly_native/)、[firefly_ttf.c](../native/firefly_native/firefly_ttf.c)、[test_native_ttf.py](../tests/test_native_ttf.py)、[test_t9_input_host.py](../tests/test_t9_input_host.py)、[preview_manual_pinyin.py](../tools/preview_manual_pinyin.py) |
+| [Firefly UI、Splash 与 Home](design/firefly-ui.md) | 声明式节点、Button 新配色、TextField/InputSelect、通用 InputMethod/MessageBox 与导航、Home/Splash/Menu 的 Figma 坐标与色板、24 px 浅色 StatusBar、原始色原子→语义主题、真实键盘（23 个绑定键、500 ms 多击、手选中文拼音、精确/前缀/一位近邻候选、OK/EXE 接收、KEY8/14 整页跟随、Ln 行号、128 行草稿、DEL/AC/光标/保存确认）、v0.2 C 场景编译/native 布局/整帧绘制、三层字体、裁剪 TTF 流式解析/prebaked regular16、原生裁剪 mask 修复与实板部署证据；并保留历史证据、限制与预览。 | [src/firefly_ui](../src/firefly_ui/)、[t9_input.py](../src/firefly_ui/t9_input.py)、[key_input.py](../src/firefly_ui/key_input.py)、[native_scene.py](../src/firefly_ui/native_scene.py)、[fonts.py](../src/firefly_ui/fonts.py)、[prebaked.py](../src/firefly_ui/prebaked.py)、[core/t9.py](../src/core/t9.py)、[C 引擎](../src/firefly_native/)、[firefly_ttf.c](../src/firefly_native/firefly_ttf.c)、[test_native_ttf.py](../tests/test_native_ttf.py)、[test_t9_input_host.py](../tests/test_t9_input_host.py)、[preview_manual_pinyin.py](../tools/preview_manual_pinyin.py) |
 
-当前板端（2026-12-20 §7.14 最新，[Firefly UI §7.14](design/firefly-ui.md#statusbar-theme-current)）：ESP32-S3 `ota_0` 运行 `0.3.1-native-font` 固件（§7.13 重编 `firefly-native-ttf-fix.bin` raw 1,752,160 B，SHA-256 `a3f78e79…2cc68`；§7.14 未改 C/未重烧）。§7.14 配套 Python/烘焙 UI **33 文件、1,340,549 B** 已上传回读；片上 Flash 中文 `zh.t9` 更新为 **40,059 条/1,711,088 B**，manifest 6,488 B，八件 Flash 资产共 6,146,494 B 回读一致，VFS 剩 2,674,688 B；SD 旧副本未同步。硬复位确认预烘 regular16 3755 字、SD/shared display、HOME_INTERACTIVE、23 键（含 KEY8 page_up/KEY14 page_down），实板 **26 golden 点 PASS**（含 EXE 接收候选、无候选换行、欢迎精确/漏字模糊、晚安新词、20 行翻页/边界跟随）后再硬复位 live；主机 **13 套 233 项 = 230 通过 + 3 跳过**。`_assets.py` 仍 618,059 B、SHA-256 `41a9866e…f09c`；`regular16.bin` 512,353 B。状态图标默认隐藏、仅激活项显示；中英文多击手选拼音字母，默认分层召回最多 20 条可绘候选，不是数字 T9。OK/EXE 有候选插入并清组字留编辑器；无候选 EXE 换行、OK 才保存询问；草稿最多 128 视觉行、可见6行，KEY8/14整页携光标、方向键自动最小滚动；Ln 仅编辑器显示。词库较旧30,000新增真实高频/口语但仍非完备；支持前向前缀与单次插删替，不支持换位/语义/学习。较早§7.7–§7.13快照均历史。
+> 以下 2026-12-20 §7.14 的板载状态、部署体积、黄金像素与命令为历史记录；其中的旧包链接、立即式 Runtime、整帧重绘以及默认入口均已退役。当前 retained 实现、主机与实板验收见 [Firefly 新架构](firefly.md)。
 
 ## T9 中英文词库（已接入手选拼音与实板回归）
 
@@ -62,9 +64,9 @@
 ## 固件与资产说明
 
 - [MicroPython 固件](firmware.md)：版本/工具链、带 Firefly native 模块的产物/哈希、16 MB Flash + Octal PSRAM 配置、OTA 验证和烧录命令。v0.0/v0.1.0 的产物与记录为历史；**当前（§7.14）** `ota_0` 运行 `0.3.1-native-font` 的 `build/ui-deploy-work/firmware-native-ttf-fix.bin`（raw 1,752,160 B，SHA-256 `a3f78e79…2cc68`；OTA padded SHA-256 `b16e47bf…0974d7`），修复 `firefly_ttf.c` 裁剪 mask；§7.14 未重烧固件，只更新 Python UI **33 文件/1,340,549 B**（含 `regular16.bin` 512,353 B）及片上 Flash 词库（zh 40,059 条/1,711,088 B 等 8 件），回读一致并实板 26 黄金检查点通过后 live。此前 §7.9 控件镜像 `firmware-native-controls.bin` 与 v0.3.1 旧版为历史。二进制被 Git 忽略，本地由哈希清单核对。
-- [EspCalc Sans 字体](../design/fonts/README.md)：合并规则、三档字重、来源与 OFL、验证证据、安装说明和打包文件。字体 README 随字体 ZIP 一并分发，因此仍放在资产目录。
-- Fluent 图标字体：[官方固定字号 Regular](../fonts/FluentSystemIcons-Regular.ttf)用于生成当前 5 个 20 px 烘焙图标（alpha 再经 4× 覆盖估计与对比度拉伸），`FluentSystemIcons-Resizable.ttf` 保留但不再用于生成。Fluent System Icons 为 **MIT License, Copyright (c) 2020 Microsoft Corporation**，正文随字体保存在 [`fonts/FluentSystemIcons-LICENSE.txt`](../fonts/FluentSystemIcons-LICENSE.txt)；详见 [v0.3.1 报告](testing/firefly-v0.3.1-icon-fix.md)。
-- [UI 烘焙 Logo 输入](../design/ui/assets/logo-256.png)：从 Figma 导出参考整理并独立保留的可追踪输入；`design/ui/references/`、`design/ui/previews/`、打包 ZIP 和日志不进入版本控制。
+- [EspCalc Sans 字体](../resources/fonts/README.md)：合并规则、三档字重、来源与 OFL、验证证据、安装说明和打包文件。字体 README 随字体 ZIP 一并分发，因此仍放在资产目录。
+- Fluent 图标字体：[官方固定字号 Regular](../resources/fonts/FluentSystemIcons/FluentSystemIcons-Regular.ttf)用于生成当前 5 个 20 px 烘焙图标（alpha 再经 4× 覆盖估计与对比度拉伸），`FluentSystemIcons-Resizable.ttf` 保留但不再用于生成。Fluent System Icons 为 **MIT License, Copyright (c) 2020 Microsoft Corporation**，正文随字体保存在 [`resources/fonts/FluentSystemIcons/FluentSystemIcons-LICENSE.txt`](../resources/fonts/FluentSystemIcons/FluentSystemIcons-LICENSE.txt)；详见 [v0.3.1 报告](testing/firefly-v0.3.1-icon-fix.md)。
+- [UI 烘焙 Logo 输入](../src/assets/logo-256.png)：从 Figma 导出参考整理并独立保留的可追踪输入；`design/ui/references/`、`design/ui/previews/`、打包 ZIP 和日志不进入版本控制。
 - [EspCalcEDA 工程格式说明](../EspCalcEDA/eprj3-intro.md)：嘉立创 EDA 专业版文件夹工程各文件的格式说明，随原始 EDA 工程保留。
 
 新增或移动资料时，请同步更新根 [README](../README.md)、本索引与受影响链接；测试结论与证据放在 `testing/`，不要只改概述而遗漏限制条件。

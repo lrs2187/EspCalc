@@ -1,0 +1,90 @@
+"""Retained Home page; it composes and owns its status bar."""
+from firefly.controls.basic import Button, TextBlock
+from firefly.controls import ContentView, StackPanel
+from .status_bar import CLOCK_FALLBACK, StatusBar
+
+WELCOME = "欢迎使用 ESP32-S3 Calc!"
+HOME_BUTTON_WIDTH = 304
+HOME_ENTRIES = (
+    ("home-calculator", "计算器", "calculator", "primary", "calculator", 63),
+    ("home-menu", "主菜单", "apps_list", "default", "menu", 99),
+    ("home-apps", "快应用", "apps", "default", "apps", 135),
+    ("home-settings", "设置", "settings", "default", "settings", 171),
+)
+
+
+def _validate_clock(time_text):
+    if not isinstance(time_text, str) or len(time_text) != 5 or time_text[2] != ':':
+        raise ValueError("status clock must be formatted as HH:MM or --:--")
+    for index, char in enumerate(time_text):
+        if index == 2:
+            continue
+        if not (('0' <= char <= '9') or (char == '-' and index in (0, 1, 3, 4))):
+            raise ValueError("status clock must be formatted as HH:MM or --:--")
+    if time_text != '--:--':
+        if int(time_text[:2]) > 23 or int(time_text[3:]) > 59:
+            raise ValueError("status clock is outside 00:00..23:59")
+
+
+def _button_action(view, action_name):
+    def invoke(now_ms):
+        return view.handle_action(action_name, now_ms)
+    return invoke
+
+
+class HomeView(ContentView):
+    """Retained Home tree; a FocusManager makes its buttons interactive."""
+    __slots__ = ("status", "action_handler", "layout", "body", "buttons")
+
+    def __init__(self, time_text, colon_visible=True, on_action=None):
+        from firefly import themes as _theme
+        if on_action is not None and not callable(on_action):
+            raise TypeError("on_action must be callable or None")
+        ContentView.__init__(self, '主页')
+        self.layout = self.add(StackPanel(spacing=8))
+        self.status = self.layout.add(StatusBar(
+            time_text, colon_visible=colon_visible, page_name=self.title,
+            show_back=False))
+        # The status bar and body are two rows of one vertical stack.
+        self.body = self.layout.add(StackPanel(spacing=8, margin=(8, 0, 8, 0)))
+        self.body.add(TextBlock(WELCOME, font='regular16',
+                                color=_theme.color('on_surface'),
+                                height=23, align='center'))
+        buttons = []
+        for unused_key, label, glyph, style, action_name, unused_y in HOME_ENTRIES:
+            buttons.append(self.body.add(Button(
+                label, style=style, icon='left', glyph=glyph, state='rest',
+                action=_button_action(self, action_name))))
+        self.buttons = tuple(buttons)
+        self.action_handler = on_action
+
+    def set_clock(self, time_text, colon_visible=True):
+        if self._disposed:
+            return None
+        return self.status.set_clock(time_text, colon_visible)
+
+    def set_action_handler(self, handler):
+        """Set handler(action_name, now_ms) or None; actions otherwise no-op."""
+        if handler is not None and not callable(handler):
+            raise TypeError("action handler must be callable or None")
+        self.action_handler = handler
+
+    def handle_action(self, action_name, now_ms):
+        handler = self.action_handler
+        if handler is None:
+            return False
+        handler(action_name, now_ms)
+        return True
+
+    def dispose(self):
+        if self._disposed:
+            return
+        ContentView.dispose(self)
+        self.status = None
+        self.layout = None
+        self.body = None
+        self.buttons = ()
+
+
+def build_home(time_text, colon_visible=True, on_action=None):
+    return HomeView(time_text, colon_visible=colon_visible, on_action=on_action)

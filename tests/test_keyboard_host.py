@@ -26,7 +26,8 @@ def _load(name, relative):
 
 keyboard = _load("espcalc_keyboard_under_test", "src/core/keyboard.py")
 lcd = _load("espcalc_st7789_under_test", "src/core/st7789.py")
-from firefly_ui import Surface, theme  # noqa: E402
+from firefly.core.surface import RGB565Surface as Surface  # noqa: E402
+from firefly import themes as theme  # noqa: E402
 
 
 class MatrixMappingTests(unittest.TestCase):

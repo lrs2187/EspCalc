@@ -253,3 +253,10 @@ IKeyboard 传递 KeyEvent(key: KeyKind, kind: KeyEventKind)。KeyEvent 不带时
 - [board_verify_t9.py](../build/t9-quote-deploy/board_verify_t9.py) 在真板 MicroPython / 真实 Flash 词库上运行，[board-t9-verify.log](../build/t9-quote-deploy/board-t9-verify.log) 记录 `BOARD_T9_VERIFY_OK`（约 12.57 s）。在板上注入含「你会」`ni hui`、拟好 `ni hao` 的排名候选来复现用户例子：输入 `nh` 显示 `n’h`，切换两个候选仍为 `n’h`，原字母仍是 `nh`。
 - 同一真板验收还核对默认排名检索和完整会话：`nihao` 首选「你好」显示 `ni’hao`，轮换到「鸟」原样显示 `nihao`，再到「丝毫」只显示 `ni’hao`；`niho` 的候选为「鸟、你好」，分别显示 `niho`、`ni’ho`；实际词库 `nih` → `ni’h`（18 个候选）、`zenm` → `zen’m`（10 个）、`huanyng` → `huan’yng`（2 个）、`huanying` 前缀候选 `huan’ying`（14 个）全部逐候选检查去掉 `’` 后严格等于原输入。真实 `InputMethodSession`/`T9Service` 的多击会话输入 `niho` → 右选「你好」（显示 `ni’ho`）→ 左/右切换 → OK 提交得到「你好」；检索排序、候选轮换和提交保持正常。
 - 该验证是串口/raw REPL 的板上脚本与真实词库检查，不是人工矩阵按键或外部相机验屏；验证后再次完整复位，[boot-after-verify.log](../build/t9-quote-deploy/boot-after-verify.log) 显示 `HOME_INTERACTIVE 1`、`HOME_LOOP retained`，板已恢复在更新后的默认实时 UI。默认模糊检索仍不召回缩写 `nh`（内置词库也无「你会」）；保留此前说明，不将注入候选的 `n’h` 例子表述为默认词库会产出该候选。
+
+## 启动先点亮预烘 Splash，再加载字体（2026-12-26）
+
+- [src/main.py](../src/main.py) 默认启动先挂载存储和显示，再调用 `DeviceShell.show_splash()` 将现有 Splash 帧送入 GRAM 并点亮背光；随后才按原顺序执行 TTF（内部 Flash trimmed → SD full 回退）和 `regular16` 预烘表安装。Splash 的标题、状态、品牌字与 logo 全部来自已内置的 baked 素材，不依赖这两步字体加载，外观不变。
+- `hold_splash()` 的起点仍是 `show_splash()` 设置背光后的 `_visible_start`，因此字体加载已计入同一个至少 1000 ms 的可见窗口，不再在加载后另等完整 1000 ms：例如加载 320 ms，只需补 680 ms；若加载累计 1300 ms，则直接进入主页且 `RESULT PASS`。原有 `SPLASH_HELD_BEFORE_NEXT_RENDER_MS`、`SPLASH_VISIBLE_LOWER_BOUND_MS` 及 `SPLASH_TOTAL_UNTIL_NEXT_FRAME_MS` 指标保持原义。
+- 新增即时串口输出 `SPLASH_FONT_LOADED ms=<n>`，并写入计时日志 `SPLASH_FONT_LOAD_MS <n>`；`shell.timings["splash_font_load_ms"]` 保存同值。原有字体回退、Splash/Home 页面、RTC 和实时输入循环均未改。
+- [tests/test_firefly_device_host.py](../tests/test_firefly_device_host.py) 新增 `StartupFontTimingTests`：验证帧和背光先于两次字体安装；加载 120+200 ms 时 Splash 与 Home 像素不变、只补 680 次 1 ms sleep、共 1000 ms；加载 800+500 ms 时无额外等待、下界 1300 ms 仍通过；禁用 Python 字体 runtime 和预烘表时，纯 baked Splash 帧仍与参考一致。相关 18 个主机测试模块共 176 tests 全过；本轮只做主机验证，未上传或实测新固件启动时序。

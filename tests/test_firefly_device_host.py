@@ -388,5 +388,138 @@ class StartupSmokeTests(unittest.TestCase):
                 self.assertNotIn(forbidden, source, str(path))
 
 
+
+class StartupFontTimingTests(unittest.TestCase):
+    """Font setup starts only after the existing baked Splash is lit."""
+    def run_with_font_delays(self, ttf_ms, prebaked_ms):
+        backend = native_host.HostNativeModule()
+        timeline = FakeTimeline(1000)
+        events = []
+        logs = []
+
+        class Panel:
+            width = 320
+            height = 240
+            baudrate = 10000000
+
+            def __init__(self):
+                self.calls = []
+                self.backs = []
+                self.backlight_on = False
+
+            def show(self, surface):
+                events.append(('show', timeline.now))
+                self.calls.append(('show', 0, 0, surface.width, surface.height, bytes(surface.pixels)))
+
+            def show_region(self, surface, x, y):
+                events.append(('region', timeline.now))
+                self.calls.append(('region', x, y, surface.width, surface.height, bytes(surface.pixels)))
+
+            def set_backlight(self, on):
+                self.backlight_on = bool(on)
+                self.backs.append(bool(on))
+                events.append(('backlight', timeline.now))
+
+        panel = Panel()
+
+        class Reading:
+            seconds = 0
+
+            def hhmm(self):
+                return '19:42'
+
+            def __repr__(self):
+                return 'host RTC 19:42:00'
+
+        class FakeRTC:
+            def read(self):
+                return Reading()
+
+        def load_ttf(base_dir):
+            events.append(('ttf', timeline.now, len(panel.calls), panel.backlight_on))
+            timeline.now += ttf_ms
+            return types.SimpleNamespace(
+                faces=('host fake face',), diagnostics=(), max_cache_bytes=1024)
+
+        def load_prebaked():
+            events.append(('prebaked', timeline.now, len(panel.calls), panel.backlight_on))
+            timeline.now += prebaked_ms
+            return types.SimpleNamespace(
+                path='/fake/regular16.bin', px=16, glyph_count=1, size=2, data_bytes=1)
+
+        output = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            enter = stack.enter_context
+            enter(mock.patch.object(device_main, 'ST7789', lambda: panel))
+            enter(mock.patch.object(device_main, 'PCF8563', FakeRTC))
+            enter(mock.patch.object(device_main, 'mount_sd', lambda path: (None, 'host test')))
+            enter(mock.patch.object(device_main, '_confirm_ota_boot', lambda: 'host'))
+            enter(mock.patch.object(device_main, '_save_log', lambda lines: logs.extend(lines)))
+            enter(mock.patch.object(device_main, 'install_ttf_fonts', load_ttf))
+            enter(mock.patch.object(device_main, 'install_prebaked_fonts', load_prebaked))
+            enter(mock.patch('startup.NativeRenderer', lambda: NativeRenderer(backend)))
+            enter(mock.patch.object(device_main, '_now', timeline))
+            enter(mock.patch.object(device_main, '_since', lambda started: timeline.now - started))
+            enter(mock.patch('startup._default_sleep', timeline.sleep))
+            enter(contextlib.redirect_stdout(output))
+            result = device_main.run(live=False)
+        self.assertTrue(result)
+        return timeline, panel, events, logs, output.getvalue()
+
+    def test_splash_is_shown_before_fonts_and_load_time_uses_the_same_1000ms_window(self):
+        timeline, panel, events, logs, output = self.run_with_font_delays(120, 200)
+        self.assertEqual(events[:4], [
+            ('show', 1000),
+            ('backlight', 1000),
+            ('ttf', 1000, 1, True),
+            ('prebaked', 1120, 1, True),
+        ])
+        self.assertEqual(len(panel.calls), 2)
+        self.assertEqual(panel.calls[0][5], reference_splash_frame())
+        self.assertEqual(panel.calls[1][5], reference_home_frame('19:42', True))
+        self.assertEqual(timeline.sleeps, [1] * 680)
+        self.assertEqual(timeline.now, 2000)
+        self.assertIn('SPLASH_FONT_LOADED ms=320', output.splitlines())
+        for line in (
+            'SPLASH_RENDER_MS 0',
+            'SPLASH_FONT_LOAD_MS 320',
+            'SPLASH_HELD_BEFORE_NEXT_RENDER_MS 1000',
+            'SPLASH_VISIBLE_LOWER_BOUND_MS 1000',
+            'SPLASH_TOTAL_UNTIL_NEXT_FRAME_MS 1000',
+            'SPLASH_BOOT_TO_NEXT_FRAME_MS 1000',
+            'RESULT PASS SPLASH_VISIBLE_MS>=1000',
+        ):
+            self.assertIn(line, logs)
+
+    def test_font_loads_over_1000ms_are_counted_and_add_no_second_hold(self):
+        timeline, panel, events, logs, output = self.run_with_font_delays(800, 500)
+        self.assertEqual(events[:4], [
+            ('show', 1000),
+            ('backlight', 1000),
+            ('ttf', 1000, 1, True),
+            ('prebaked', 1800, 1, True),
+        ])
+        self.assertEqual(timeline.sleeps, [])
+        self.assertEqual(timeline.now, 2300)
+        self.assertEqual(len(panel.calls), 2)
+        self.assertIn('SPLASH_FONT_LOADED ms=1300', output.splitlines())
+        for line in (
+            'SPLASH_FONT_LOAD_MS 1300',
+            'SPLASH_HELD_BEFORE_NEXT_RENDER_MS 1300',
+            'SPLASH_VISIBLE_LOWER_BOUND_MS 1300',
+            'SPLASH_TOTAL_UNTIL_NEXT_FRAME_MS 1300',
+            'RESULT PASS SPLASH_VISIBLE_MS>=1000',
+        ):
+            self.assertIn(line, logs)
+
+    def test_splash_frame_only_needs_baked_assets_with_no_font_runtime_installed(self):
+        from firefly.core import font as font_module
+        with mock.patch.object(font_module, '_runtime', None), \
+             mock.patch.object(font_module, '_prebaked', None):
+            frame = fresh_frame(build_splash())
+        self.assertEqual(frame, reference_splash_frame())
+        self.assertTrue(any(frame))
+
+
 if __name__ == '__main__':
     unittest.main()

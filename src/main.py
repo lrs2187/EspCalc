@@ -90,40 +90,6 @@ def run(live=True):
     shared_bus = None
     bus_name = 'private'
     storage, sd_error = mount_sd(SD_PATH)
-    # Offset-read lazily: no font bytes are copied into RAM.  First try the
-    # trimmed face in internal Flash VFS (English/symbols/3755 common Han).
-    # Only if it cannot be opened, try the full face on SD.  Baked masks stay
-    # the first choice at glyph resolution and the fallback for every boot
-    # without a usable TTF.
-    ttf_runtime = None
-    ttf_source = 'unavailable'
-    try:
-        ttf_runtime = install_ttf_fonts(FLASH_TTF_DIR)
-        for line in ttf_runtime.diagnostics:
-            print(line)
-        if ttf_runtime.faces:
-            ttf_source = 'flash_trimmed'
-        else:
-            ttf_runtime = install_ttf_fonts(SD_TTF_DIR)
-            for line in ttf_runtime.diagnostics:
-                print(line)
-            if ttf_runtime.faces:
-                ttf_source = 'sd_full_fallback'
-        print('FIREFLY_FONT_RUNTIME faces=%d cache_limit_bytes=%d source=%s' % (
-            len(ttf_runtime.faces), ttf_runtime.max_cache_bytes, ttf_source))
-    except Exception as exc:
-        print('TTF_FONT_UNAVAILABLE runtime %s: %s' % (type(exc).__name__, exc))
-    # Common regular16 Han comes from a compact table on board Flash.  It is
-    # independent of the card and never replaces the full TTF coverage.
-    prebaked_font = None
-    try:
-        prebaked_font = install_prebaked_fonts()
-        print('PREBAKED_FONT_READY path=%s px=%d glyphs=%d bytes=%d packed_bytes=%d' % (
-            prebaked_font.path, prebaked_font.px, prebaked_font.glyph_count,
-            prebaked_font.size, prebaked_font.data_bytes))
-    except Exception as exc:
-        print('PREBAKED_FONT_UNAVAILABLE path=%s %s: %s' % (
-            PREBAKED_PATH, type(exc).__name__, exc))
     if storage is not None:
         try:
             info = storage.info()
@@ -196,6 +162,47 @@ def run(live=True):
         splash_render_ms = shell.timings['splash_render_ms']
         print('SPLASH_RENDERED ms=%d' % splash_render_ms)
         print('SPLASH_VISIBLE min_ms=%d' % MIN_VISIBLE_MS)
+
+        # Keep the existing fonts and fallback order while the live Splash
+        # stays in GRAM. Its load time counts toward the minimum visible hold.
+        # Offset-read lazily: no font bytes are copied into RAM.  First try the
+        # trimmed face in internal Flash VFS (English/symbols/3755 common Han).
+        # Only if it cannot be opened, try the full face on SD.  Baked masks stay
+        # the first choice at glyph resolution and the fallback for every boot
+        # without a usable TTF.
+        font_load_started = _now()
+        ttf_runtime = None
+        ttf_source = 'unavailable'
+        try:
+            ttf_runtime = install_ttf_fonts(FLASH_TTF_DIR)
+            for line in ttf_runtime.diagnostics:
+                print(line)
+            if ttf_runtime.faces:
+                ttf_source = 'flash_trimmed'
+            else:
+                ttf_runtime = install_ttf_fonts(SD_TTF_DIR)
+                for line in ttf_runtime.diagnostics:
+                    print(line)
+                if ttf_runtime.faces:
+                    ttf_source = 'sd_full_fallback'
+            print('FIREFLY_FONT_RUNTIME faces=%d cache_limit_bytes=%d source=%s' % (
+                len(ttf_runtime.faces), ttf_runtime.max_cache_bytes, ttf_source))
+        except Exception as exc:
+            print('TTF_FONT_UNAVAILABLE runtime %s: %s' % (type(exc).__name__, exc))
+        # Common regular16 Han comes from a compact table on board Flash.  It is
+        # independent of the card and never replaces the full TTF coverage.
+        prebaked_font = None
+        try:
+            prebaked_font = install_prebaked_fonts()
+            print('PREBAKED_FONT_READY path=%s px=%d glyphs=%d bytes=%d packed_bytes=%d' % (
+                prebaked_font.path, prebaked_font.px, prebaked_font.glyph_count,
+                prebaked_font.size, prebaked_font.data_bytes))
+        except Exception as exc:
+            print('PREBAKED_FONT_UNAVAILABLE path=%s %s: %s' % (
+                PREBAKED_PATH, type(exc).__name__, exc))
+        font_load_ms = _since(font_load_started)
+        shell.timings['splash_font_load_ms'] = font_load_ms
+        print('SPLASH_FONT_LOADED ms=%d' % font_load_ms)
         hold_before_render_ms = shell.hold_splash()
 
         # The hold is complete. Keep Splash in GRAM while sampling RTC and
@@ -226,6 +233,7 @@ def run(live=True):
             'HOME_INTERACTIVE %d' % int(live),
             'HOME_INITIAL_FOCUS %s' % initial_focus_name,
             'SPLASH_RENDER_MS %d' % splash_render_ms,
+            'SPLASH_FONT_LOAD_MS %d' % timings['splash_font_load_ms'],
             'SPLASH_HELD_BEFORE_NEXT_RENDER_MS %d' % hold_before_render_ms,
             'SPLASH_NEXT_RENDER_MS %d' % timings['home_build_ms'],
             'SPLASH_VISIBLE_LOWER_BOUND_MS %d' % visible_lower_bound_ms,

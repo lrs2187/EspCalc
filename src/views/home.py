@@ -4,12 +4,13 @@ from firefly.controls import ContentView, StackPanel
 from .status_bar import CLOCK_FALLBACK, StatusBar
 
 WELCOME = "欢迎使用 ESP32-S3 Calc!"
-HOME_BUTTON_WIDTH = 304
+# label, leading glyph, Figma style and the action handled by this view.
+# Home deliberately uses only the primary call-to-action and neutral rows.
 HOME_ENTRIES = (
-    ("home-calculator", "计算器", "calculator", "primary", "calculator", 63),
-    ("home-menu", "主菜单", "apps_list", "default", "menu", 99),
-    ("home-apps", "快应用", "apps", "default", "apps", 135),
-    ("home-settings", "设置", "settings", "default", "settings", 171),
+    ("计算器", "calculator", "primary", "calculator"),
+    ("主菜单", "apps_list", "default", "menu"),
+    ("快应用", "apps", "default", "apps"),
+    ("设置", "settings", "default", "settings"),
 )
 
 
@@ -51,7 +52,7 @@ class HomeView(ContentView):
                                 color=_theme.color('on-background'),
                                 height=23, align='center'))
         buttons = []
-        for unused_key, label, glyph, style, action_name, unused_y in HOME_ENTRIES:
+        for label, glyph, style, action_name in HOME_ENTRIES:
             buttons.append(self.body.add(Button(
                 label, style=style, icon='left', glyph=glyph, state='rest',
                 action=_button_action(self, action_name))))

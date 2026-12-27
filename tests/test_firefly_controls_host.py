@@ -11,7 +11,10 @@ sys.path.insert(0, str(HERE))
 
 import native_host  # noqa: E402
 from firefly import themes as theme  # noqa: E402
-from firefly.controls import Button, CheckBox, Canvas, Switch  # noqa: E402
+from firefly.controls import (  # noqa: E402
+    BUTTON_ICONS, BUTTON_STYLES, Button, CONTROL_STATES, Canvas, CheckBox,
+    SWITCH_ICONS, Switch,
+)
 from firefly.core import RGB565Surface, assets  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.native.scene import (  # noqa: E402
@@ -32,6 +35,14 @@ def compiled_row(control, kind):
 
 
 class ControlContractTests(unittest.TestCase):
+    def test_variant_axes_are_the_only_supported_figma_options(self):
+        self.assertEqual(BUTTON_STYLES, ('default', 'primary'))
+        self.assertEqual(BUTTON_ICONS, ('none', 'left', 'right', 'both'))
+        self.assertEqual(CONTROL_STATES, ('rest', 'focused', 'disabled'))
+        self.assertEqual(SWITCH_ICONS, ('none', 'left'))
+        self.assertEqual(tuple(STATE_CODES), CONTROL_STATES)
+        self.assertEqual(tuple(ICON_CODES), BUTTON_ICONS)
+
     def test_all_24_button_variants_compile_with_the_figma_icons(self):
         for style, style_code in (('default', 0), ('primary', 1)):
             for icon in ('none', 'left', 'right', 'both'):
@@ -96,15 +107,18 @@ class ControlContractTests(unittest.TestCase):
         self.assertEqual(tokens[-1], theme.color('on-surface-variant'))
         self.assertEqual(tokens[7:9], (theme.BUTTON_WIDTH, theme.BUTTON_HEIGHT))
 
-    def test_scene_rejects_bad_option_values(self):
+    def test_controls_reject_bad_option_values_and_missing_icons(self):
+        for option in (dict(style='secondary'), dict(style=''), dict(icon='leading'),
+                       dict(state='on'), dict(state=None)):
+            with self.subTest(option=option), self.assertRaises(ValueError):
+                Button('Button', **option)
+        for icon in ('left', 'right', 'both'):
+            with self.subTest(icon=icon), self.assertRaises(ValueError):
+                Button('Button', icon=icon)
         with self.assertRaises(ValueError):
-            compiled_row(Button('Button', icon='both', glyph=None), KIND_BUTTON)
+            Button('Button', icon='both', glyph='settings', trailing_glyph=None)
         with self.assertRaises(ValueError):
-            compiled_row(Button('Button', icon='right', glyph=None), KIND_BUTTON)
-        with self.assertRaises(ValueError):
-            compiled_row(Button('Button', icon='both', glyph='settings', trailing_glyph=None), KIND_BUTTON)
-        with self.assertRaises(ValueError):
-            compiled_row(Switch('Label', icon='left'), KIND_SWITCH)
+            Switch('Label', icon='left')
         for option in (dict(selected=1), dict(state='on')):
             with self.assertRaises(ValueError):
                 CheckBox('Label', **option)
@@ -115,6 +129,28 @@ class ControlContractTests(unittest.TestCase):
             CheckBox('Label', action=True)
         with self.assertRaises(TypeError):
             Switch('Label', action=True)
+
+    def test_scene_still_guards_variants_mutated_after_construction(self):
+        button = Button('Button', style='primary', icon='both', glyph='settings')
+        button.style = 'secondary'
+        with self.assertRaisesRegex(ValueError, 'unknown button style'):
+            compiled_row(button, KIND_BUTTON)
+        button = Button('Button', style='primary', icon='both', glyph='settings')
+        button.icon = 'leading'
+        with self.assertRaisesRegex(ValueError, 'unknown button icon'):
+            compiled_row(button, KIND_BUTTON)
+        button = Button('Button', style='primary', icon='both', glyph='settings')
+        button.state.set('on')
+        with self.assertRaisesRegex(ValueError, 'unknown button state'):
+            compiled_row(button, KIND_BUTTON)
+        checkbox = CheckBox('Label')
+        checkbox.state.set('on')
+        with self.assertRaisesRegex(ValueError, 'unknown checkbox state'):
+            compiled_row(checkbox, KIND_CHECKBOX)
+        switch = Switch('Label')
+        switch.icon = 'right'
+        with self.assertRaisesRegex(ValueError, 'unknown switch icon'):
+            compiled_row(switch, KIND_SWITCH)
 
 
 class ToggleBehaviourTests(unittest.TestCase):
@@ -286,11 +322,22 @@ class NativeControlPaintTests(unittest.TestCase):
                     control = CheckBox('', selected=selected, state=state, width=180, height=28)
                     s = self.render(control, ox=ox, oy=oy)
                     outer = self.pixel(s, ox + 100, oy + 14)
-                    self.assertEqual(outer, faded_container if state == 'disabled' else container)
+                    row_colour = faded_container if state == 'disabled' else container
+                    self.assertEqual(outer, row_colour)
+                    # The 2026-12-27 Figma row uses r8, not the old pill.
+                    self.assertEqual(self.pixel(s, ox + 1, oy + 6), row_colour)
+                    self.assertEqual(self.pixel(s, ox + 178, oy + 6), row_colour)
+                    if state != 'focused':
+                        self.assertEqual(self.pixel(s, ox + 1, oy + 1), bg)
+                        self.assertEqual(self.pixel(s, ox + 178, oy + 1), bg)
                     if state == 'focused':
                         self.assertEqual(self.pixel(s, ox - 3, oy + 14), focus)
                         self.assertEqual(self.pixel(s, ox - 2, oy + 14), focus)
                         self.assertEqual(self.pixel(s, ox - 1, oy + 14), bg)
+                        # Figma r9 outside stroke -> outer r11: the top edge
+                        # follows the rounded indicator through this pixel.
+                        self.assertEqual(self.pixel(s, ox + 4, oy - 2), focus)
+                        self.assertEqual(self.pixel(s, ox + 175, oy - 2), focus)
                     else:
                         self.assertEqual(self.pixel(s, ox - 3, oy + 14), bg)
                     if selected:
@@ -315,23 +362,39 @@ class NativeControlPaintTests(unittest.TestCase):
                                          glyph='settings' if icon == 'left' else None, width=180, height=28)
                         s = self.render(control, ox=ox, oy=oy)
                         outer = self.pixel(s, ox + 100, oy + 14)
-                        self.assertEqual(outer, faded_container if state == 'disabled' else container)
+                        row_colour = faded_container if state == 'disabled' else container
+                        self.assertEqual(outer, row_colour)
+                        # The row is a rounded rectangle r8; its right corner
+                        # mirrors the left, unlike the previous pill.
+                        self.assertEqual(self.pixel(s, ox + 1, oy + 6), row_colour)
+                        self.assertEqual(self.pixel(s, ox + 178, oy + 6), row_colour)
+                        if state != 'focused':
+                            self.assertEqual(self.pixel(s, ox + 1, oy + 1), bg)
+                            self.assertEqual(self.pixel(s, ox + 178, oy + 1), bg)
                         if state == 'focused':
                             self.assertEqual(self.pixel(s, ox - 3, oy + 14), focus)
                             self.assertEqual(self.pixel(s, ox - 2, oy + 14), focus)
                             self.assertEqual(self.pixel(s, ox - 1, oy + 14), bg)
+                            # Shared r9 outside-stroke focus indicator.
+                            self.assertEqual(self.pixel(s, ox + 4, oy - 2), focus)
+                            self.assertEqual(self.pixel(s, ox + 175, oy - 2), focus)
                         else:
                             self.assertEqual(self.pixel(s, ox - 3, oy + 14), bg)
                         if selected:
-                            self.assertEqual(self.pixel(s, ox + 157, oy + 3), faded_ink if state == 'disabled' else primary)
-                            self.assertEqual(self.pixel(s, ox + 144, oy + 14), faded_ink if state == 'disabled' else primary)
-                            self.assertEqual(self.pixel(s, ox + 166, oy + 14), bg if state == 'disabled' else light)
+                            track_colour = faded_ink if state == 'disabled' else primary
+                            self.assertEqual(self.pixel(s, ox + 150, oy + 3), track_colour)
+                            for x in (130, 140, 171):
+                                self.assertEqual(self.pixel(s, ox + x, oy + 14), track_colour)
+                            self.assertEqual(self.pixel(s, ox + 160, oy + 14), bg if state == 'disabled' else light)
                         else:
-                            self.assertEqual(self.pixel(s, ox + 157, oy + 3), faded_ink if state == 'disabled' else outline)
-                            self.assertEqual(self.pixel(s, ox + 148, oy + 14), disabled_dot if state == 'disabled' else outline)
-                            self.assertEqual(self.pixel(s, ox + 166, oy + 14), outer)
+                            stroke_colour = faded_ink if state == 'disabled' else outline
+                            self.assertEqual(self.pixel(s, ox + 150, oy + 3), stroke_colour)
+                            for x in (130, 171):
+                                self.assertEqual(self.pixel(s, ox + x, oy + 14), stroke_colour)
+                            self.assertEqual(self.pixel(s, ox + 142, oy + 14), disabled_dot if state == 'disabled' else outline)
+                            self.assertEqual(self.pixel(s, ox + 160, oy + 14), outer)
                         # The sampled leading-icon box is empty with icon='none';
-                        # the track/dot begins much farther right at x=136.
+                        # the 42 px track sits at x+w-50 = 130..171 in this 180 px row.
                         ink = any(self.pixel(s, ox + x, oy + y) != outer
                                   for y in range(4, 24) for x in range(8, 28))
                         if icon == 'left':
@@ -346,11 +409,15 @@ class NativeControlPaintTests(unittest.TestCase):
                 s = self.render(Switch('', selected=selected, state='rest', width=304, height=28),
                                 width=352, ox=ox, oy=oy)
                 if selected:
-                    self.assertEqual(self.pixel(s, ox + 290, oy + 14), theme.color('on-primary'))
-                    self.assertEqual(self.pixel(s, ox + 166, oy + 14), theme.color('surface-variant'))
+                    self.assertEqual(self.pixel(s, ox + 256, oy + 14), theme.color('primary'))
+                    self.assertEqual(self.pixel(s, ox + 284, oy + 14), theme.color('on-primary'))
+                    self.assertEqual(self.pixel(s, ox + 295, oy + 14), theme.color('primary'))
+                    self.assertEqual(self.pixel(s, ox + 296, oy + 14), theme.color('surface-variant'))
                 else:
-                    self.assertEqual(self.pixel(s, ox + 272, oy + 14), theme.color('outline'))
-                    self.assertEqual(self.pixel(s, ox + 148, oy + 14), theme.color('surface-variant'))
+                    self.assertEqual(self.pixel(s, ox + 254, oy + 14), theme.color('outline'))
+                    self.assertEqual(self.pixel(s, ox + 266, oy + 14), theme.color('outline'))
+                    self.assertEqual(self.pixel(s, ox + 295, oy + 14), theme.color('outline'))
+                    self.assertEqual(self.pixel(s, ox + 296, oy + 14), theme.color('surface-variant'))
 
 
 if __name__ == '__main__':

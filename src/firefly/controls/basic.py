@@ -8,6 +8,15 @@ from ..core.layout import validate_thickness
 from .. import themes as _theme
 
 
+# Single source for the finite Figma variant axes.  Their tuple order is also
+# the numeric code order consumed by the native scene, so callers cannot
+# invent one-off Button styles/icons or toggle states.
+BUTTON_STYLES = ('default', 'primary')
+BUTTON_ICONS = ('none', 'left', 'right', 'both')
+SWITCH_ICONS = ('none', 'left')
+CONTROL_STATES = ('rest', 'focused', 'disabled')
+
+
 class Border(Control):
     """Background/padding box. Direct children share the padded content slot."""
     __slots__ = ("background", "padding")
@@ -122,6 +131,16 @@ class Button(Control):
                          max_height=max_height, margin=margin,
                          horizontal_alignment=horizontal_alignment,
                          vertical_alignment=vertical_alignment)
+        if style not in BUTTON_STYLES:
+            raise ValueError("unknown button style: %s" % style)
+        if icon not in BUTTON_ICONS:
+            raise ValueError("unknown button icon: %s" % icon)
+        if state not in CONTROL_STATES:
+            raise ValueError("unknown button state: %s" % state)
+        if icon != 'none' and glyph is None:
+            raise ValueError('button with an icon requires a glyph')
+        if icon == 'both' and trailing_glyph is None:
+            raise ValueError('button with two icons requires a trailing glyph')
         if action is not None and not callable(action):
             raise TypeError("button action must be callable or None")
         self.style = style
@@ -191,7 +210,7 @@ class CheckBox(Control):
             raise TypeError("checkbox label must be a string")
         if not isinstance(selected, bool):
             raise ValueError("checkbox selected must be a bool")
-        if state not in ("rest", "focused", "disabled"):
+        if state not in CONTROL_STATES:
             raise ValueError("unknown checkbox state: %s" % state)
         if action is not None and not callable(action):
             raise TypeError("checkbox action must be callable or None")
@@ -257,10 +276,12 @@ class Switch(Control):
             raise TypeError("switch label must be a string")
         if not isinstance(selected, bool):
             raise ValueError("switch selected must be a bool")
-        if state not in ("rest", "focused", "disabled"):
+        if state not in CONTROL_STATES:
             raise ValueError("unknown switch state: %s" % state)
-        if icon not in ("none", "left"):
+        if icon not in SWITCH_ICONS:
             raise ValueError("unknown switch icon: %s" % icon)
+        if icon == 'left' and glyph is None:
+            raise ValueError('switch with a leading icon requires a glyph')
         if action is not None and not callable(action):
             raise TypeError("switch action must be callable or None")
         self.icon = icon

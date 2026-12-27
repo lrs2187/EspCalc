@@ -322,6 +322,12 @@ class MigratedViewLayoutTests(unittest.TestCase):
                               (8, 135, 304, 28), (8, 171, 304, 28)])
             self.assertEqual([button.label.value for button in home.buttons],
                              ["计算器", "主菜单", "快应用", "设置"])
+            self.assertEqual([(button.style, button.icon, button.state.value, button.glyph)
+                              for button in home.buttons],
+                             [("primary", "left", "rest", "calculator"),
+                              ("default", "left", "rest", "apps_list"),
+                              ("default", "left", "rest", "apps"),
+                              ("default", "left", "rest", "settings")])
             self.assertEqual(home.status.bounds, (0, 0, 320, 24))
         finally:
             home.dispose()

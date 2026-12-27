@@ -44,7 +44,8 @@ def compile_controls(root):
     from .. import themes as _theme
     from ..core.text_value import single_line
     from ..core.control import flatten_controls, effective_clips
-    from ..controls.basic import Border, Button, CheckBox, Image, Switch, TextBlock
+    from ..controls.basic import (BUTTON_ICONS, BUTTON_STYLES, CONTROL_STATES,
+        SWITCH_ICONS, Border, Button, CheckBox, Image, Switch, TextBlock)
     from ..controls.fields import Icon, TextField, InputSelect
 
     controls = flatten_controls(root)
@@ -85,30 +86,15 @@ def compile_controls(root):
                    -1 if color is None else color, text_align, start, glyph_count,
                    font_height, bias]
         elif isinstance(control, Button):
-            if control.style == 'default':
-                style_code = 0
-            elif control.style == 'primary':
-                style_code = 1
-            else:
+            if control.style not in BUTTON_STYLES:
                 raise ValueError("unknown button style: %s" % control.style)
-            if control.icon == 'none':
-                icon_code = 0
-            elif control.icon == 'left':
-                icon_code = 1
-            elif control.icon == 'right':
-                icon_code = 2
-            elif control.icon == 'both':
-                icon_code = 3
-            else:
+            style_code = BUTTON_STYLES.index(control.style)
+            if control.icon not in BUTTON_ICONS:
                 raise ValueError("unknown button icon: %s" % control.icon)
-            if control.state.value == 'rest':
-                state_code = 0
-            elif control.state.value == 'focused':
-                state_code = 1
-            elif control.state.value == 'disabled':
-                state_code = 2
-            else:
+            icon_code = BUTTON_ICONS.index(control.icon)
+            if control.state.value not in CONTROL_STATES:
                 raise ValueError("unknown button state: %s" % control.state.value)
+            state_code = CONTROL_STATES.index(control.state.value)
             start, glyph_count, font_height, bias = append_text_run(control.label.value, 'regular16')
             if icon_code:
                 if control.glyph is None:
@@ -127,9 +113,9 @@ def compile_controls(root):
                    font_height, bias, 1 if control.label.value == 'Button' else 0,
                    right_glyph_index]
         elif isinstance(control, CheckBox):
-            state_code = {'rest': 0, 'focused': 1, 'disabled': 2}.get(control.state.value)
-            if state_code is None:
+            if control.state.value not in CONTROL_STATES:
                 raise ValueError("unknown checkbox state: %s" % control.state.value)
+            state_code = CONTROL_STATES.index(control.state.value)
             selected = 1 if control.selected.value else 0
             start, glyph_count, font_height, bias = append_text_run(control.label.value, 'regular16')
             glyph_index = append_glyph(_assets.CHECK_MARK) if selected else -1
@@ -137,15 +123,12 @@ def compile_controls(root):
                    selected, 0, state_code, start, glyph_count, glyph_index,
                    font_height, bias, 0, -1]
         elif isinstance(control, Switch):
-            state_code = {'rest': 0, 'focused': 1, 'disabled': 2}.get(control.state.value)
-            if state_code is None:
+            if control.state.value not in CONTROL_STATES:
                 raise ValueError("unknown switch state: %s" % control.state.value)
-            if control.icon == 'none':
-                icon_code = 0
-            elif control.icon == 'left':
-                icon_code = 1
-            else:
+            state_code = CONTROL_STATES.index(control.state.value)
+            if control.icon not in SWITCH_ICONS:
                 raise ValueError("unknown switch icon: %s" % control.icon)
+            icon_code = SWITCH_ICONS.index(control.icon)
             selected = 1 if control.selected.value else 0
             start, glyph_count, font_height, bias = append_text_run(control.label.value, 'regular16')
             if icon_code:

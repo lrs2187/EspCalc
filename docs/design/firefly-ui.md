@@ -93,7 +93,7 @@ EspCalc/
 ## 3. 声明式模型、逻辑焦点、通用页面与导航
 
 应用 `view(state)` 返回普通节点，不直接碰 GPIO、不 sleep、不拥有绘制循环。`Box` 支持 `free` 绝对定位与水平/垂直线性布局；现有产品页面以 `free` 坐标对齐 Figma。控件：
-- `Button(style=default|primary, icon=none|left|right, state=rest|focused|disabled|auto)`；180×28 是组件样本尺寸，Menu 的按钮为 304×28，MessageBox 的为 148×28。
+- `Button(label="Button", style="default"|"primary", icon="none"|"left"|"right"|"both", glyph=None, state="rest"|"focused"|"disabled", trailing_glyph="arrow_right", ...)`：仅接受 Figma 的 2×4×3=24 种组合，构造时校验选项与 glyph，详见 §4.1；组件默认样本 180×28，Home 拉伸到 304×28，Menu 为 304×28，MessageBox 为 148×28。
 - `TextField(value="Text", label="Label", state="rest", action=None, icon="settings", width=198, height=32)`：default/focused/disabled 三态，Figma 也使用 304×32 宽度；`value`/`label` 为字符串，`icon` 可为已烘焙图标名或 `None`。`auto` 进入 Runtime 焦点顺序，激活时调用回调/记录字符串；值由应用持有。**展示为单行**：`single_line` 把 CRLF/CR/LF 与 TAB 换成一个空格，原始 `value` 不改。`label` 为空时不烘焙标签 run。
 - `InputSelect(label, selected=False, width=None, height=33)`：候选芯片，selected 用 primary/on-primary/outline 胶囊，否则 surface-variant/on-surface-variant/outline-variant 小圆角；不是焦点控件，由父页面显式改 `selected` 重建。
 
@@ -125,7 +125,7 @@ EspCalc/
 
 ### 4.1 Button、TextField、InputSelect（新 Figma 配色）
 
-**Button** 的组件集是 Style Default/Primary × Icon None/Left/Right/Both × State Rest/Focused/Disabled。引擎当前有独立 glyph 的 `none|left|right` 三方向（18 个视觉组合），足以覆盖 Home/Menu/MessageBox；新稿的 Both 仍需独立左右图标及更宽文字框，本轮未接。`style`、`icon`、`state` 仍来自原 API；`state=auto` 由 Runtime 焦点解析成 rest/focused，disabled 仍可显式使用。
+**Button** 的组件集 `31:972` 是 Style Default/Primary × Icon None/Left/Right/Both × State Rest/Focused/Disabled，共 **24** 个变体；Both 已支持独立左右 glyph 和更宽文字框，Home/Menu/MessageBox 的 24 组渲染与文案位置均由主机测试覆盖。允许值只有 [`firefly.controls`](../../src/firefly/controls/basic.py) 导出的有限轴 `BUTTON_STYLES = ('default', 'primary')`、`BUTTON_ICONS = ('none', 'left', 'right', 'both')`、`CONTROL_STATES = ('rest', 'focused', 'disabled')`；`Button` 在构造时即拒绝轴外取值，非 `none` 图标必须有 `glyph`，`both` 还必须有右侧 `trailing_glyph`。`compile_controls` 复用同一组有序 tuple 作为 native 数字 code，并对构造后被改坏的属性继续抛原 `ValueError`。`state` 只接受 `rest`/`focused`/`disabled`，不再有 `auto`；焦点变化由调用方/Runtime 显式切换，disabled 显式使用。**Home 归一为 Rest 的两种组合**：首项“计算器”为 Primary + Left，后三项“主菜单/快应用/设置”为 Default + Left，图标均为 20×20 leading、标签 regular16；`HOME_ENTRIES` 仅保留 label、leading glyph、style、action_name 四个字段。
 
 | 状态 | Default | Primary |
 | --- | --- | --- |
@@ -144,6 +144,12 @@ EspCalc/
 - **Disabled**：同几何，以 `on-surface` 10.2% 合成填充，图标/标签/值都降为约 38% 可见；图标保持原字形。`value`/`label` 可以是任意字符串，但显示层 `single_line` 会把换行/tab 折叠为空格（一换行符一空格，连续换行即连续空格），原始值不改。`TextField` 没有 caret、选区或硬件输入处理，这些属于输入法应用策略。
 
 **InputSelect（Figma 组件集 35:288）**：regular16 标签，宽=`measure_text(label,"regular16")+18`（可显式指定），高 33，1 px 描边。Default：`surface-variant` 底、r=4、描边 `outline-variant`、文字 `on-surface-variant` (#49454F)；Selected：`primary` 底、r=100 胶囊、描边 `outline`、文字 `on-primary`。文字在整框内水平居中、y+5。它只是可复用显示控件，选择高亮由 InputMethod 页面索引控制。
+
+**CheckBox 与 Switch（2026-12-27 新 Figma 圆角/间距）**：两者把原来的胶囊行背景改成 **8 px 圆角的行底色**（180×28、regular16 `on-surface` 文字 y+3，禁用时底色为 `on-surface` 10% 合成、内容约 38% 可见度），聚焦指示也从胶囊改为 **圆角 9、外侧 2 px 的 `secondary` 环**：相对本体从 (−1,−1) 起外扩到 (w+2)×(h+2)，外侧再扩 2 px；native 实际绘制外框为 (x−3,y−3,w+6,h+6)、外径圆角 **11 px**、内缩 2 px 的 `ring_round_rect_at`，中间仍留 1 px。Button 保持原胶囊及同样的外扩 3 px/厚 2 px 焦点环。
+
+- **CheckBox**（Figma `41:1638`，6 变体）：Python `CheckBox(label, selected=False, state='rest', ...)` 由 `selected` 布尔值和 rest/focused/disabled 覆盖 Style Default/Selected × State。新稿把 Content 行圆角从 100 改为 **8**；内部 Box 仍是 20×20 位于 (x+8,y+4)，其 18×18 容器位于 (x+9,y+5)、圆角 **2** 不变。未选边框是 2 px `on-surface-variant`（浅色 #49454F）；选中填 `primary`（浅色 #6750A4）并在其上画 `on-primary`（浅色 #FFFFFF）的 `check_small` 标记；disabled 沿用 `on-surface` 透明叠色。标签从 x+32 起。
+- **Switch**（Figma `41:1894`，12 变体）：Python `Switch(label, selected=False, state='rest', icon='none', glyph=None, ...)` 的 `selected` × `icon='none'|'left'` × rest/focused/disabled 共 12 组合；`icon='left'` 必须提供 `glyph`。Content 行圆角从 100 改为 **8**；右侧 padding 从 2 改为 **8**，所以 42×24 的胶囊 track 固定从右边缘内缩 8 px：`track_x = x + w − 50`、`track_y = y + 2`（w=180 时 x=130，占 130..171，旧 x=136 的 2 px 尾距已废弃；w=304 时为 x=254）。可选 leading 图标仍是 20×20 在 (x+8,y+4)，标签无图标从 x+8 起、有图标从 x+32 起。Off：2 px `outline`（浅色 #79747E）描边胶囊 + 12×12 圆点；On：`primary` 填胶囊 + 16×16 `on-primary` 圆头，位置仍相对 track；disabled 保留 `on-surface` 10% 的底色/track 和既有 38% 圆点/背景圆头着色。
+
 
 
 ### 4.2 Home（Figma 节点 30:226）
@@ -171,7 +177,7 @@ EspCalc/
   - 正文字体 regular16 on-background，从 (8,32) 起按最长 304 px 贪心换行（ASCII 词整体换行、超长词硬切、换行保留空段），行高 22 px；静态样例三行是 The Quick Brown Fox Jumps Over The / Lazy Dog / 龙跳天门 虎卧凤阁。每行非空文字一个 Text 节点 input-line-（逻辑行附件 key 为 input-line-逻辑索引）。可见视口 6 行（INPUT_MAX_LINES）；builder 接受超过 6 行的静态 text（§7.14 起可滚动），空文本行可不生成 Text 但仍占逻辑行。InputMethodApp 的草稿容量 INPUT_MAX_TEXT_LINES=128 个视觉行，超过则拒绝插入；EXE/真实键盘换行与软换行都能触发滚动跟随。
   - caret 是 primary 的 **1×18** 小 Box（INPUT_CARET_WIDTH=1、INPUT_CARET_GAP=1，粗 1 px 且紧贴文字）：x = 8 + caret_position(text,"regular16",304,cursor) 行内偏移 + 1，y = 32 + (光标视觉行号−scroll_top)×22 + 5（仅光标在可见视口内绘制）；默认样例末尾在 (141,81)，空文本在 (9,37)，另见 §7.12 修订前后的历史值。软换行/显式空行/末尾换行均有稳定映射；caret=False 可隐藏；编辑器另绘 StatusBar status-line=Ln(视觉行号+1)。InputMethodApp 的方向键、EXE/换行、候选上屏、真实键盘英文多击/中文手选拼音/DEL/AC 都会维护同一 cursor 并重建视图；没有手选拼音时 DEL 删除光标前一个 Unicode 字符并左移；仍没有字符选区、剪切板、撤销或鼠标/触摸定位。
   - 分隔线 Box (8,166) 304×2，outline-variant。composition regular16 on-background (8,172) 304×23，非空才绘制；静态 builder 默认显示 Figma 的 ni’h（U+2019），从字段打开的真实应用初始为空。候选条 input-candidates 在 (8,199) 304×33，仅非空候选时存在。candidate_positions 计算全部候选的绝对位置（宽=advance+18、间距 4、从 x=8 起）；candidate_window(candidates, selected_index) 从当前高亮向左再向右扩展至屏幕 312 px 可用宽度，生成最多 6 个可见 InputSelect（高 33、局部 x=显示绝对位置−8）。独立 Figma 样例默认 8 个 ("nih","你好","你会","你还","你和","你很","拟合","霓虹")、selected_index=1；它的演示候选不是拼音引擎。真实应用的中文输入由 PinyinComposer（§7.14）把中文 Alpha 多击先选成具体字母，再从片上 zh.t9（40,059 条）按精确频序→前缀补全→一位近邻取最多 20 条；按当前选中候选显示其拼音，左右循环，OK 或 EXE 有候选时插入；Back/DEL/取消/切换模式按 §7.14 清理。
-- **MessageBox** — `build_message_box(time_text=CLOCK_FALLBACK, colon_visible=True, parent_page_name="Parent", header="Header", message="Message", cancel_label="取消", confirm_label="确定", on_cancel=None, on_confirm=None, interactive=False, cancel_glyph="cancel", confirm_glyph="check")`。StatusBar `show_back=True`、**PageName 固定为 `MESSAGE_PAGE_NAME="消息"`**，builder 与 `MessageBoxApp` 都不接受 `page_name` 覆盖参数（调用方只可定制 header、正文、按钮和回调；父标题由 Navigator 注入）。Header regular20 `on-background` (8,32) 304×29；正文 regular14 `on-background` 从 (8,69) 起宽 304 自动换行、行高 20 px（每行 Text 高 20）。按钮固定底部 y=204 h=28 w=148：取消 default/icon right/cancel× 在 x=8；确定 primary/icon right/check✓ 在 x=164，两者各 4 px 间距归属 button。静态预览取消 rest、确定 focused；interactive 时两者 auto，Runtime 的自然首焦点是`message-cancel`，`MessageBoxApp.initial_focus="message-confirm"` 使用户首次进入默认选确定。应用构造参数 `on_confirm`/`on_cancel` 可调用回调；`page_name` 不属于公开覆盖参数（builder/App 传它都会 TypeError），所有实例标题固定 `消息`。放弃修改框和保存确认框均为其通用实例（自定义 header/message/两按钮文案），此时父提示是当前编辑器标题，如退出保护显示 `←测试 消息`，确定/取消结果只用于回调与导航，不执行业务保存以外的操作。
+- **MessageBox** — `build_message_box(time_text=CLOCK_FALLBACK, colon_visible=True, parent_page_name="Parent", header="Header", message="Message", cancel_label="取消", confirm_label="确定", on_cancel=None, on_confirm=None, interactive=False, cancel_glyph="cancel", confirm_glyph="check")`。StatusBar `show_back=True`、**PageName 固定为 `MESSAGE_PAGE_NAME="消息"`**，builder 与 `MessageBoxApp` 都不接受 `page_name` 覆盖参数（调用方只可定制 header、正文、按钮和回调；父标题由 Navigator 注入）。Header regular20 `on-background` (8,32) 304×29；正文 regular14 `on-background` 从 (8,69) 起宽 304 自动换行、行高 20 px（每行 Text 高 20）。按钮固定底部 y=204 h=28 w=148：取消 default/icon left/cancel× 在 x=8；确定 primary/icon right/check✓ 在 x=164，两者各 4 px 间距归属 button。静态预览取消 rest、确定 focused；interactive 时两者 auto，Runtime 的自然首焦点是`message-cancel`，`MessageBoxApp.initial_focus="message-confirm"` 使用户首次进入默认选确定。应用构造参数 `on_confirm`/`on_cancel` 可调用回调；`page_name` 不属于公开覆盖参数（builder/App 传它都会 TypeError），所有实例标题固定 `消息`。放弃修改框和保存确认框均为其通用实例（自定义 header/message/两按钮文案），此时父提示是当前编辑器标题，如退出保护显示 `←测试 消息`，确定/取消结果只用于回调与导航，不执行业务保存以外的操作。
 
 
 ### 4.3 可复用 StatusBar、RTC 秒与冒号闪烁

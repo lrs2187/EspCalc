@@ -695,9 +695,11 @@ static void paint_textfield(ff_canvas *c, const ff_scene *s, const ff_node *n, c
                   value_color, opacity, FF_ALIGN_START, 0, 0);
 }
 
-/* CheckBox (Figma 2026-12-26): a 180 x 28 pill row with a 20 px box frame
- * inset one pixel.  Selected fills the 18 x 18 box and draws the baked
- * check_small mask; disabled uses the 26/97 opacity layers. */
+/* CheckBox (Figma 2026-12-27): a 180 x 28 rounded row (r8) whose focused
+ * indicator follows r9 expanded by the 2 px outside stroke and gap.  The
+ * 20 px box frame sits at (8,4); its 18 x 18 inner box keeps r2.  Selected
+ * fills that box and draws the baked check_small mask; disabled uses the
+ * 26/97 opacity layers. */
 static void paint_checkbox(ff_canvas *c, const ff_scene *s, const ff_node *n, const ff_box *b) {
     const ff_theme *t = &s->theme;
     int32_t x = b->x, y = b->y, w = b->width, h = b->height;
@@ -705,11 +707,11 @@ static void paint_checkbox(ff_canvas *c, const ff_scene *s, const ff_node *n, co
     int opacity = disabled ? 97 : 255;
     if (n->state == FF_BUTTON_FOCUSED) {
         int32_t outset = t->focus_outset;
-        ring_pill_at(c, x - outset, y - outset, w + 2 * outset, h + 2 * outset,
-                     2.0, (uint32_t)t->focus, 255);
+        ring_round_rect_at(c, x - outset, y - outset, w + 2 * outset, h + 2 * outset,
+                           8.0 + (double)outset, 2.0, (uint32_t)t->focus, 255);
     }
-    if (disabled) fill_pill_at(c, x, y, w, h, (uint32_t)t->on_surface, 26);
-    else fill_pill_at(c, x, y, w, h, (uint32_t)t->control_container, 255);
+    if (disabled) fill_round_rect_at(c, x, y, w, h, 8.0, (uint32_t)t->on_surface, 26);
+    else fill_round_rect_at(c, x, y, w, h, 8.0, (uint32_t)t->control_container, 255);
     if (n->style == FF_BUTTON_PRIMARY) {
         fill_round_rect_at(c, x + 9, y + 5, 18, 18, 2.0,
                            (uint32_t)(disabled ? t->on_surface : t->primary), opacity);
@@ -725,12 +727,12 @@ static void paint_checkbox(ff_canvas *c, const ff_scene *s, const ff_node *n, co
                   FF_ALIGN_START, 0, 0);
 }
 
-/* Switch (Figma 2026-12-26): optional leading gear, label, then a 42 x 24
- * track pinned 2 px from the trailing edge (136, 2 at the 180 px component
- * width, and the same right constraint when stretched like MenuView).  Off is
- * outlined with a 12 px dot; on is filled primary with a 16 px white thumb.  A
- * disabled on-thumb keeps its near-white background colour even though the
- * track is faded. */
+/* Switch (Figma 2026-12-27): optional leading gear and label on a rounded r8
+ * row.  The 42 x 24 pill track is pinned 8 px from the trailing edge (130,2
+ * at the 180 px component width; the same right constraint when stretched
+ * like MenuView).  Focus uses the shared r9 outside-stroke indicator.  Off is
+ * outlined with a 12 px dot; on is filled primary with a 16 px white thumb.
+ * A disabled on-thumb keeps its near-light background colour. */
 static void paint_switch(ff_canvas *c, const ff_scene *s, const ff_node *n, const ff_box *b) {
     const ff_theme *t = &s->theme;
     int32_t x = b->x, y = b->y, w = b->width, h = b->height;
@@ -738,11 +740,11 @@ static void paint_switch(ff_canvas *c, const ff_scene *s, const ff_node *n, cons
     int opacity = disabled ? 97 : 255;
     if (n->state == FF_BUTTON_FOCUSED) {
         int32_t outset = t->focus_outset;
-        ring_pill_at(c, x - outset, y - outset, w + 2 * outset, h + 2 * outset,
-                     2.0, (uint32_t)t->focus, 255);
+        ring_round_rect_at(c, x - outset, y - outset, w + 2 * outset, h + 2 * outset,
+                           8.0 + (double)outset, 2.0, (uint32_t)t->focus, 255);
     }
-    if (disabled) fill_pill_at(c, x, y, w, h, (uint32_t)t->on_surface, 26);
-    else fill_pill_at(c, x, y, w, h, (uint32_t)t->control_container, 255);
+    if (disabled) fill_round_rect_at(c, x, y, w, h, 8.0, (uint32_t)t->on_surface, 26);
+    else fill_round_rect_at(c, x, y, w, h, 8.0, (uint32_t)t->control_container, 255);
     if (n->icon == FF_BUTTON_ICON_LEFT && n->glyph_index >= 0)
         draw_glyph_at(c, &s->glyphs[n->glyph_index], x + 8, y + 4,
                       (uint32_t)t->on_surface, opacity);
@@ -750,7 +752,7 @@ static void paint_switch(ff_canvas *c, const ff_scene *s, const ff_node *n, cons
     draw_text_run(c, s, n->glyph_start, n->glyph_count, n->font_bias,
                   tx, y + 3, (uint32_t)t->on_surface, opacity,
                   FF_ALIGN_START, 0, 0);
-    int32_t track_x = x + w - 44, track_y = y + 2;
+    int32_t track_x = x + w - 50, track_y = y + 2;
     if (n->style == FF_BUTTON_PRIMARY) {
         if (disabled) fill_pill_at(c, track_x, track_y, 42, 24, (uint32_t)t->on_surface, 26);
         else fill_pill_at(c, track_x, track_y, 42, 24, (uint32_t)t->primary, 255);

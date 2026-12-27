@@ -1,10 +1,24 @@
 """Firefly themes: class-based schemes plus the active-theme convenience API."""
-from .palette import PALETTE
-from .theme import ThemeBase, LightTheme, rgb565
+from .theme import ThemeBase, rgb565
+from .light import LightTheme
+from .dark import DarkTheme
+from .blue_lt import BlueLTTheme
+from .blue_dt import BlueDTTheme
 
 LIGHT_SCHEME = LightTheme.DEFAULT_SCHEME
+DARK_SCHEME = DarkTheme.DEFAULT_SCHEME
+BLUE_LT_SCHEME = BlueLTTheme.DEFAULT_SCHEME
+BLUE_DT_SCHEME = BlueDTTheme.DEFAULT_SCHEME
 LIGHT_THEME = LightTheme()
-THEMES = {LIGHT_THEME.name: LIGHT_THEME}
+DARK_THEME = DarkTheme()
+BLUE_LT_THEME = BlueLTTheme()
+BLUE_DT_THEME = BlueDTTheme()
+THEMES = {
+    LIGHT_THEME.name: LIGHT_THEME,
+    DARK_THEME.name: DARK_THEME,
+    BLUE_LT_THEME.name: BLUE_LT_THEME,
+    BLUE_DT_THEME.name: BLUE_DT_THEME,
+}
 _active_theme = LIGHT_THEME
 
 
@@ -38,26 +52,10 @@ def color(role):
     return _active_theme.color(role)
 
 
-# Default-light compatibility constants; live UI code calls color(role).
-BACKGROUND = LIGHT_THEME.color("background")
-ON_SURFACE = LIGHT_THEME.color("on_surface")
-ON_SURFACE_VARIANT = LIGHT_THEME.color("on_surface_variant")
-OUTLINE = LIGHT_THEME.color("outline")
-OUTLINE_VARIANT = LIGHT_THEME.color("outline_variant")
-PRIMARY = LIGHT_THEME.color("primary")
-ON_PRIMARY = LIGHT_THEME.color("on_primary")
-FOCUS = LIGHT_THEME.color("focus")
-SURFACE_CONTAINER_HIGHEST = LIGHT_THEME.color("surface_container_highest")
-STATUS_BAR = LIGHT_THEME.color("status_bar")
-STATUS_FOREGROUND = LIGHT_THEME.color("status_foreground")
-STATUS_BACK_FOREGROUND = LIGHT_THEME.color("status_back_foreground")
-CONTROL_CONTAINER = LIGHT_THEME.color("control_container")
-FIELD_CONTAINER = LIGHT_THEME.color("field_container")
-FIELD_LABEL = LIGHT_THEME.color("field_label")
-FIELD_OUTLINE = LIGHT_THEME.color("field_outline")
-SELECT_OUTLINE = LIGHT_THEME.color("select_outline")
-SELECT_DEFAULT_FOREGROUND = LIGHT_THEME.color("select_default_foreground")
-BLACK = LIGHT_THEME.color("black")
+def blend(foreground, backdrop, alpha):
+    """Blend two active-theme roles at alpha; the result is an RGB565 colour."""
+    return _active_theme.blend(foreground, backdrop, alpha)
+
 
 LOGICAL_WIDTH = 320
 LOGICAL_HEIGHT = 240
@@ -66,7 +64,9 @@ BUTTON_HEIGHT = 28
 FOCUS_OUTSET = 3
 
 __all__ = [
-    "ThemeBase", "LightTheme", "PALETTE", "LIGHT_SCHEME", "LIGHT_THEME", "THEMES",
-    "rgb565", "register_theme", "get_theme", "set_theme", "color",
+    "ThemeBase", "LightTheme", "DarkTheme", "BlueLTTheme", "BlueDTTheme",
+    "LIGHT_SCHEME", "DARK_SCHEME", "BLUE_LT_SCHEME", "BLUE_DT_SCHEME",
+    "LIGHT_THEME", "DARK_THEME", "BLUE_LT_THEME", "BLUE_DT_THEME", "THEMES",
+    "rgb565", "register_theme", "get_theme", "set_theme", "color", "blend",
     "LOGICAL_WIDTH", "LOGICAL_HEIGHT", "BUTTON_WIDTH", "BUTTON_HEIGHT", "FOCUS_OUTSET",
 ]

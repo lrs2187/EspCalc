@@ -49,7 +49,7 @@ class MessageBoxView(ContentView):
             time_text, colon_visible=colon_visible, page_name=self.title,
             show_back=True, parent_page_name=parent_page_name), row=0)
         from firefly import themes as _theme
-        foreground = _theme.color("on_surface")
+        foreground = _theme.color("on-background")
         self.layout.add(TextBlock(header, font="regular20", color=foreground,
                                   height=29, margin=(8, 0, 8, 0)), row=1)
         self.message_lines = self.layout.add(StackPanel(

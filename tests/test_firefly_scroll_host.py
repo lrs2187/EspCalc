@@ -60,11 +60,11 @@ def make_scroll_fixture():
     root = FocusWrapper(manager, width=WIDTH, height=HEIGHT)
     surface = Canvas(width=WIDTH, height=HEIGHT)
     header = Border(width=HEADER_RECT[2], height=HEADER_RECT[3],
-                    background=theme.PRIMARY)
+                    background=theme.LIGHT_THEME.color('primary'))
     footer = Border(width=FOOTER_RECT[2], height=FOOTER_RECT[3],
-                    background=theme.PRIMARY)
+                    background=theme.LIGHT_THEME.color('primary'))
     scroll = ScrollViewer(width=VIEW_W, height=VIEW_H,
-                          background=theme.STATUS_BAR)
+                          background=theme.LIGHT_THEME.color('surface-variant'))
     buttons = []
     content = StackPanel(spacing=4, padding=(8, 4, 8, 0))
     for index in range(5):

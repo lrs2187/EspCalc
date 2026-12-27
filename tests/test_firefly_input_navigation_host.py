@@ -477,7 +477,7 @@ class NavigationTests(unittest.TestCase):
 
     def test_dialog_overlays_live_background_keys_go_only_to_dialog_and_back_restores(self):
         page1, buttons1, actions1 = self.page("p1")
-        dialog, buttons2, actions2 = self.page("dialog", background="control_container")
+        dialog, buttons2, actions2 = self.page("dialog", background="surface-variant")
         self.nav.push(page1)
         host = self.attach_host()
         host.flush(0)
@@ -526,7 +526,7 @@ class NavigationTests(unittest.TestCase):
         holder = {}
         top = RecordingBorder(back_handler=lambda now: blocked.append(now) or True,
                                width=320, height=240,
-                               background=theme.color("control_container"))
+                               background=theme.color("surface-variant"))
         self.nav.push(top)
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 10))
         self.assertIs(self.nav.current, top)
@@ -538,7 +538,7 @@ class NavigationTests(unittest.TestCase):
         self.assertIs(self.nav.current, bottom)
         self.assertIs(self.fm.focused, buttons[1])
         no_focus = RecordingBorder(width=320, height=240,
-                                    background=theme.color("control_container"))
+                                    background=theme.color("surface-variant"))
         self.nav.push(no_focus)
         self.assertIsNone(self.fm.focused)
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 12))
@@ -555,10 +555,10 @@ class NavigationTests(unittest.TestCase):
         host.flush(0)
         opened = []
         new_dialog = RecordingBorder(width=320, height=240,
-                                      background=theme.color("control_container"))
+                                      background=theme.color("surface-variant"))
         new_button = new_dialog.place(Button("new", width=100, height=28), 16, 16)
         top = RecordingBorder(width=320, height=240,
-                               background=theme.color("control_container"))
+                               background=theme.color("surface-variant"))
 
         def replace_during_back(now):
             opened.append(now)
@@ -580,7 +580,7 @@ class NavigationTests(unittest.TestCase):
 
     def test_pop_restores_focus_or_selects_first_when_saved_focus_disabled(self):
         page1, buttons1, unused = self.page("p1")
-        dialog, buttons2, unused2 = self.page("dialog", background="control_container")
+        dialog, buttons2, unused2 = self.page("dialog", background="surface-variant")
         self.nav.push(page1)
         host = self.attach_host()
         host.flush(0)
@@ -623,7 +623,7 @@ class NavigationTests(unittest.TestCase):
     def test_home_actions_run_through_input_service_and_push_dialog_on_same_pump(self):
         opened = []
         dialog = RecordingBorder(width=320, height=240,
-                                 background=theme.color("control_container"))
+                                 background=theme.color("surface-variant"))
         dialog.place(Button("Close", width=120, height=28,
                             action=lambda now: self.nav.pop()), 16, 16)
 

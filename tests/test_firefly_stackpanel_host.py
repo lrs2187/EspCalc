@@ -54,8 +54,8 @@ def solid(width, height, role):
 class StackPanelLayoutTests(unittest.TestCase):
     def test_defaults_vertical_intrinsic_size_and_child_offsets(self):
         first = solid(50, 12, "primary")
-        second = solid(30, 20, "on_surface")
-        third = solid(42, 8, "status_bar")
+        second = solid(30, 20, "on-background")
+        third = solid(42, 8, "surface-variant")
         panel = StackPanel(children=(first, second, third), spacing=5)
         self.assertEqual(panel.orientation.value, "vertical")
         self.assertEqual((panel.width.value, panel.height.value), (None, None))
@@ -67,8 +67,8 @@ class StackPanelLayoutTests(unittest.TestCase):
 
     def test_horizontal_intrinsic_size_and_child_offsets(self):
         first = solid(50, 12, "primary")
-        second = solid(30, 20, "on_surface")
-        third = solid(42, 8, "status_bar")
+        second = solid(30, 20, "on-background")
+        third = solid(42, 8, "surface-variant")
         panel = StackPanel(children=[first, second, third],
                            orientation="horizontal", spacing=5)
         self.assertEqual(panel.measure(320, 240), (132, 20))
@@ -100,7 +100,7 @@ class StackPanelLayoutTests(unittest.TestCase):
         self.assertEqual(fixed.bounds, (4, 5, 50, 20))
         self.assertEqual(child.bounds, (4, 5, 80, 30))
 
-        added = solid(12, 7, "status_bar")
+        added = solid(12, 7, "surface-variant")
         measured.add(added)
         measured.spacing.set(2)
         self.assertEqual(measured.measure(320, 240), (20, 17))
@@ -135,11 +135,11 @@ class StackPanelLayoutTests(unittest.TestCase):
 
     def test_auto_height_stack_scrolls_and_ensures_its_last_child_visible(self):
         viewport = ScrollViewer(width=140, height=80,
-                                background=theme.color("status_bar"))
+                                background=theme.color("surface-variant"))
         panel = StackPanel(spacing=8)
         children = []
         for index in range(6):
-            child = solid(120, 28, "control_container" if index % 2 == 0 else "primary")
+            child = solid(120, 28, "surface-variant" if index % 2 == 0 else "primary")
             children.append(child)
             panel.add(child)
         viewport.add(panel)
@@ -181,7 +181,7 @@ class StackPanelRetainedHostTests(unittest.TestCase):
                            margin=(12, 10, 0, 0), horizontal_alignment="start",
                            vertical_alignment="start")
         for size, role in zip(((40, 18), (72, 24), (52, 14)),
-                              ("primary", "on_surface", "status_bar")):
+                              ("primary", "on-background", "surface-variant")):
             panel.add(solid(size[0], size[1], role))
         root.add(panel)
         return root, panel
@@ -190,7 +190,7 @@ class StackPanelRetainedHostTests(unittest.TestCase):
         root = Canvas(width=320, height=240,
                       background=theme.color("background"))
         for (x, y, width, height), role in zip(rects,
-                                               ("primary", "on_surface", "status_bar")):
+                                               ("primary", "on-background", "surface-variant")):
             root.place(solid(width, height, role), x, y)
         return self.full_frame(root)
 
@@ -266,7 +266,7 @@ class StackPanelRetainedHostTests(unittest.TestCase):
         panel = StackPanel(orientation="horizontal", spacing=4,
                            margin=(8, 8, 0, 0), horizontal_alignment="start",
                            vertical_alignment="start")
-        label = TextBlock(text, font="regular16", color=theme.color("on_surface"))
+        label = TextBlock(text, font="regular16", color=theme.color("on-background"))
         second = solid(30, 12, "primary")
         panel.add(label)
         panel.add(second)

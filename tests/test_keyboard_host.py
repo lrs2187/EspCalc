@@ -176,7 +176,7 @@ class PartialDisplayTests(unittest.TestCase):
 
     def test_clock_window_on_real_surface_uses_full_panel_origin(self):
         display = self.make_display()
-        surface = Surface(44, 20, theme.STATUS_BAR)
+        surface = Surface(44, 20, theme.LIGHT_THEME.color('surface-variant'))
         display.show_region(surface, 0, 0)
         self.assertEqual(display.spi.writes, [
             (0, b"\x2a"), (1, b"\x00\x00\x00\x2b"),

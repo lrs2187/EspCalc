@@ -75,9 +75,10 @@ class StatusBar(Grid):
                           height=height, margin=margin,
                           horizontal_alignment=horizontal_alignment,
                           vertical_alignment=vertical_alignment,
-                          background=_theme.color("status_bar"))
-        foreground = _theme.color("status_foreground")
-        back_foreground = _theme.color("status_back_foreground")
+                          background=_theme.color("surface-variant"))
+        foreground = _theme.color("on-surface-variant")
+        # Figma's back group uses 80% On Surface Variant over the bar.
+        back_foreground = _theme.blend("on-surface-variant", "surface-variant", 204)
         self._left = StackPanel(orientation="horizontal", spacing=0)
         if show_back:
             self._left.add(Icon("arrow_left", color=back_foreground, width=16, height=16,
@@ -152,7 +153,7 @@ class StatusBar(Grid):
                 slot.remove(control)
             control.dispose()
         self._aux = []
-        foreground = _theme.color("status_foreground")
+        foreground = _theme.color("on-surface-variant")
         if self._line_number is not None:
             label = "Ln%d" % self._line_number
             line = TextBlock(label, font="regular14", color=foreground,

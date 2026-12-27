@@ -15,14 +15,19 @@ KIND_SWITCH = 10
 
 
 def theme_tokens():
-    """ff_theme field order: semantic colours, then layout tokens."""
+    """Populate ff_theme's fixed slots from canonical Figma roles, then geometry.
+
+    ff_theme keeps its C ABI names. Its outline slot receives outline-variant,
+    outline_variant receives outline, focus receives secondary, control_container
+    receives surface-variant and field_label receives on-surface-variant.
+    """
     from .. import themes as _theme
-    return (_theme.color("background"), _theme.color("on_surface"),
-            _theme.color("on_primary"), _theme.color("primary"),
-            _theme.color("outline"), _theme.color("outline_variant"),
-            _theme.color("focus"), _theme.BUTTON_WIDTH, _theme.BUTTON_HEIGHT,
-            _theme.FOCUS_OUTSET, _theme.color("control_container"),
-            _theme.color("field_label"))
+    return (_theme.color("background"), _theme.color("on-surface"),
+            _theme.color("on-primary"), _theme.color("primary"),
+            _theme.color("outline-variant"), _theme.color("outline"),
+            _theme.color("secondary"), _theme.BUTTON_WIDTH, _theme.BUTTON_HEIGHT,
+            _theme.FOCUS_OUTSET, _theme.color("surface-variant"),
+            _theme.color("on-surface-variant"))
 
 
 def compile_controls(root):
@@ -170,14 +175,14 @@ def compile_controls(root):
             label = control.label.value
             if label:
                 label_start, label_count, label_height, label_bias = append_text_run(label, 'regular14')
-                label_color = _theme.color('field_label')
+                label_color = _theme.color('on-surface-variant')
             else:
                 label_start, label_count, label_height, label_bias = -1, 0, 0, 0
                 label_color = -1
             icon_index = append_glyph(_assets.ICONS[control.icon]) if control.icon is not None else -1
             row = [KIND_TEXTFIELD, x, y, width, height, first_child, next_sibling,
-                   _theme.color('on_surface') if state_code == 2 else _theme.color('field_container'),
-                   _theme.color('on_surface'), state_code,
+                   _theme.color('on-surface') if state_code == 2 else _theme.color('surface-variant'),
+                   _theme.color('on-surface'), state_code,
                    value_start, value_count, icon_index, value_height, value_bias,
                    8, -1, 0, label_start, label_count, label_height, label_bias, label_color]
         elif isinstance(control, InputSelect):
@@ -186,10 +191,10 @@ def compile_controls(root):
             start, glyph_count, font_height, bias = append_text_run(control.label.value, 'regular16')
             selected = control.selected.value
             row = [KIND_INPUTSELECT, x, y, width, height, first_child, next_sibling,
-                   _theme.color('primary') if selected else _theme.color('control_container'),
-                   _theme.color('on_primary') if selected else _theme.color('select_default_foreground'),
+                   _theme.color('primary') if selected else _theme.color('surface-variant'),
+                   _theme.color('on-primary') if selected else _theme.color('on-surface-variant'),
                    0, start, glyph_count, -1, font_height, bias, 100 if selected else 4,
-                   _theme.color('select_outline') if selected else _theme.color('field_outline'),
+                   _theme.color('outline') if selected else _theme.color('outline-variant'),
                    1, -1, 0, 0, 0, -1]
         else:
             raise TypeError("unsupported retained control: %s" % type(control).__name__)

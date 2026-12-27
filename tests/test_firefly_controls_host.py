@@ -93,7 +93,7 @@ class ControlContractTests(unittest.TestCase):
     def test_scene_theme_adds_the_checkbox_border_colour_without_moving_existing_tokens(self):
         tokens = theme_tokens()
         self.assertEqual(len(tokens), 12)
-        self.assertEqual(tokens[-1], theme.color('field_label'))
+        self.assertEqual(tokens[-1], theme.color('on-surface-variant'))
         self.assertEqual(tokens[7:9], (theme.BUTTON_WIDTH, theme.BUTTON_HEIGHT))
 
     def test_scene_rejects_bad_option_values(self):
@@ -179,12 +179,12 @@ class NativeControlPaintTests(unittest.TestCase):
                    for y in range(y0, y1) for x in range(x0, x1))
 
     def test_buttons_render_both_independent_icons_in_every_style_and_state(self):
-        bg, focus = theme.color('background'), theme.color('focus')
+        bg, focus = theme.color('background'), theme.color('secondary')
         faded = 59132  # #1D1B20 at Figma layer opacity 0.10 over #FEF7FF in RGB565.
         ox, oy = 24, 12
         frames = {}
         for style in ('default', 'primary'):
-            fill = theme.color('primary' if style == 'primary' else 'control_container')
+            fill = theme.color('primary' if style == 'primary' else 'surface-variant')
             for icon in ('none', 'left', 'right', 'both'):
                 glyph = None if icon == 'none' else ('arrow_right' if icon == 'right' else 'settings')
                 for state in ('rest', 'focused', 'disabled'):
@@ -275,8 +275,8 @@ class NativeControlPaintTests(unittest.TestCase):
 
     def test_all_six_checkbox_variants_match_figma_geometry_and_tints(self):
         bg = theme.color('background')
-        container, primary = theme.color('control_container'), theme.color('primary')
-        focus, border, light = theme.color('focus'), theme.color('field_label'), theme.color('on_primary')
+        container, primary = theme.color('surface-variant'), theme.color('primary')
+        focus, border, light = theme.color('secondary'), theme.color('on-surface-variant'), theme.color('on-primary')
         faded_container, disabled_border = 59132, 44341
         disabled_box, disabled_check = 40115, 50680
         ox, oy = 24, 12
@@ -302,8 +302,8 @@ class NativeControlPaintTests(unittest.TestCase):
 
     def test_all_twelve_switch_variants_match_figma_track_and_thumb_geometry(self):
         bg = theme.color('background')
-        container, primary = theme.color('control_container'), theme.color('primary')
-        focus, outline, light = theme.color('focus'), theme.color('outline_variant'), theme.color('on_primary')
+        container, primary = theme.color('surface-variant'), theme.color('primary')
+        focus, outline, light = theme.color('secondary'), theme.color('outline'), theme.color('on-primary')
         faded_container, faded_ink = 59132, 54874
         disabled_dot = 40115
         ox, oy = 24, 12
@@ -346,11 +346,11 @@ class NativeControlPaintTests(unittest.TestCase):
                 s = self.render(Switch('', selected=selected, state='rest', width=304, height=28),
                                 width=352, ox=ox, oy=oy)
                 if selected:
-                    self.assertEqual(self.pixel(s, ox + 290, oy + 14), theme.color('on_primary'))
-                    self.assertEqual(self.pixel(s, ox + 166, oy + 14), theme.color('control_container'))
+                    self.assertEqual(self.pixel(s, ox + 290, oy + 14), theme.color('on-primary'))
+                    self.assertEqual(self.pixel(s, ox + 166, oy + 14), theme.color('surface-variant'))
                 else:
-                    self.assertEqual(self.pixel(s, ox + 272, oy + 14), theme.color('outline_variant'))
-                    self.assertEqual(self.pixel(s, ox + 148, oy + 14), theme.color('control_container'))
+                    self.assertEqual(self.pixel(s, ox + 272, oy + 14), theme.color('outline'))
+                    self.assertEqual(self.pixel(s, ox + 148, oy + 14), theme.color('surface-variant'))
 
 
 if __name__ == '__main__':

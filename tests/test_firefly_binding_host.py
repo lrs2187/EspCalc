@@ -361,7 +361,7 @@ class RetainedBindingTests(unittest.TestCase):
 
     def make_tree(self, label):
         root = Canvas(width=200, height=60, background=theme.color("background"))
-        text = TextBlock(label, font="regular16", color=theme.color("on_surface"))
+        text = TextBlock(label, font="regular16", color=theme.color("on-background"))
         root.place(text, 4, 4)
         return root, text
 

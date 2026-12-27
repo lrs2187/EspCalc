@@ -69,7 +69,7 @@ class InputMethodView(ContentView):
                          - INPUT_TEXT_Y)
         self._body = self._layout.add(Canvas(
             height=canvas_height, margin=(INPUT_CONTENT_X, 0, INPUT_CONTENT_X, 0)))
-        foreground = _theme.color("on_surface")
+        foreground = _theme.color("on-background")
         row, column = session.cursor_line_column()
         self.status.set_indicators(session.indicators())
         self.status.set_line_number(row + 1)
@@ -94,7 +94,7 @@ class InputMethodView(ContentView):
             caret_x, caret_y)
         self._body.place(Border(
             width=INPUT_CONTENT_WIDTH, height=INPUT_DIVIDER_HEIGHT,
-            background=_theme.color("field_outline")),
+            background=_theme.color("outline-variant")),
             0, INPUT_DIVIDER_Y - INPUT_TEXT_Y)
         self._composition = self._body.place(TextBlock(
             session.composition, font="regular16", color=foreground,

@@ -1,12 +1,12 @@
 # Firefly UI、Splash 与 Home
 
-> **当前工作区与板载（2026-12-20，§7.14：EXE 可接收候选、KEY8/KEY14 整页滚动并跟随光标、编辑器状态栏显示 Ln 行号、扩充真实词库与手选拼音的保守模糊匹配；主机、Flash/UI 部署和 26 检查点实板回归通过，见 §7.14）**：产品流程为 **Splash → Home → 主菜单 → 通用输入法/消息框**。Home 四入口按新 Figma 排列（计算器 primary；主菜单/快应用/设置都是填充 control_container 胶囊，其余三个仍为占位）；**主菜单**接到可交互测试 Menu（PageName **主菜单**）。可复用 TextField（default/focused/disabled，已提交文本展示为单行）、InputSelect、build_input_method、build_message_box、Navigator 与手动多击拼音 PinyinComposer（T9Composer 保留为兼容别名）已实现。返回组只提示上一页实际标题：Home→主菜单为 ←主页 主菜单，进入字段编辑器为 ←主菜单 测试（测试来自字段 Label）；所有 MessageBox 的 PageName 固定 消息，父提示仍为上一页实际标题。
+> **当前工作区与板载（2026-12-20，§7.14：EXE 可接收候选、KEY8/KEY14 整页滚动并跟随光标、编辑器状态栏显示 Ln 行号、扩充真实词库与手选拼音的保守模糊匹配；主机、Flash/UI 部署和 26 检查点实板回归通过，见 §7.14）**：产品流程为 **Splash → Home → 主菜单 → 通用输入法/消息框**。Home 四入口按新 Figma 排列（计算器 primary；主菜单/快应用/设置都是填充 surface-variant 胶囊，其余三个仍为占位）；**主菜单**接到可交互测试 Menu（PageName **主菜单**）。可复用 TextField（default/focused/disabled，已提交文本展示为单行）、InputSelect、build_input_method、build_message_box、Navigator 与手动多击拼音 PinyinComposer（T9Composer 保留为兼容别名）已实现。返回组只提示上一页实际标题：Home→主菜单为 ←主页 主菜单，进入字段编辑器为 ←主菜单 测试（测试来自字段 Label）；所有 MessageBox 的 PageName 固定 消息，父提示仍为上一页实际标题。
 >
 > **InputMethod 交互（§7.14 当前）**：InputMethodApp(page_name=...) 可传任意字符串自定义页名（默认 输入法，展示依赖可用字体/烘焙子集），build_input_method(..., page_name=...) 同样支持；从 Menu TextField 进入时传 page_name=self.field_label，所以默认显示 测试。**Back(KEY9) 分段**：有正在处理的手动拼音或通用样例 composition 时，先只清空处理状态与候选、留在编辑器，不改草稿、不弹框；没有 composing 时未修改直接退出，dirty 才弹“放弃修改？”确认（父提示为编辑器实际标题，继续编辑×/放弃修改✓，默认确定焦点）。**候选接受**：OK(KEY10) 与 EXE(KEY52) 都只在有候选时把当前高亮候选插入光标处，并清除处理中文本/候选，留在编辑器且草稿变脏；无候选时 OK 才弹“保存并退出？”（取消/Back 保留草稿与光标，确认才把整份原始文本交给 on_commit 并退出，回调抛错保留对话框可重试），无候选的 EXE 在光标处插入真实换行。真实手动拼音与通用样例候选都走此规则；EXE 对无候选的 auto Button 仍触发聚焦按钮，auto TextField 不会被 Runtime 误激活。**方向键**左右有候选时循环高亮（不改草稿），无候选时移动光标；上下键始终按视觉行列移动光标、不改变候选高亮。**分页与行号**：KEY8=page_up、KEY14=page_down 每次滚动一页（6 个可见视觉行）并同向携带光标；光标/输入/删除/普通方向移动使光标越出视口时自动最小滚动跟随。编辑器状态栏始终显示 `Ln当前行号`（1 基，含显式换行与软换行），位于语言/Shift/Alpha 等状态图标左侧、时钟左侧；行号不影响 Home/Menu/MessageBox。草稿最多 128 个视觉行，超出后拒绝继续插入。Menu 字段保留原始多行值，展示时把换行/制表符清洗成空格。
 >
 > **真实键盘输入与手动多击拼音（§7.11 起，§7.13 将中文由智能 T9 码改为手选字母）**：默认英文、Shift 关、Alpha 关，状态栏四个状态槽全部不显示；Shift(KEY3)、Alpha(KEY4) 每次独立锁存/解除，仅激活项出现（Alpha 激活显示英/中与 alpha 图标，Shift 为真才显示 shift 图标）。非 Alpha 时数字 0–9 直出数字。Alpha+数字 1–6/8/9 的键面字母分组为 1=pqrs、2=tuv、3=wxyz、4=ghi、5=jkl、6=mno、8=abc、9=def（8 是 ABC、9 是 DEF，不是标准 T9 的 8=TUV/9=WXYZ）；Shift+Alpha 输出大写。**英文模式**多击在组内回绕并原地替换（9 依次 d→e→f→d），换组/换键或其他动作后新组首字母直接插入；**中文 Alpha 模式保持相同多击规则来选择具体拼音字母**，例如按 6 两次得到 m→n，按 4 三次得到 g→h→i，不再按一次数字就智能混合查询所有同码拼音。同组多击间隔恰好 500 ms 仍是同组，超过 500 ms 或换数字后重新从首字母开始；pending 由非数字动作、Alpha/语言切换、DEL/AC 清除。选出的字母进入 PinyinComposer：composition 显示当前候选的规范拼音（音节以 U+2019 连接，如 ni’hao），没有候选时显示已选手选字母串；默认 provider 使用 §7.14 的真实片上词库（zh.t9 40,059 条）和分层排序：先给规范化拼音精确等于手选拼写的词（按词频），再给前缀补全（≥2 字母），最后给单次插入/漏掉/替换一个字母的近邻拼写（≥3 字母）；共最多 20 条，最后过滤当前字体不可绘制候选。精确层不会混入其他拼写，因此 ni 的精确同音词不混入 mi；nihao 的精确层仍只有唯一匹配你好（排在其余补全/近邻之前）。模糊只改变候选排序/召回，不替用户自动改拼音；候选高亮显示其实际规范拼音，例如 huanying 首选欢迎，漏打 g 的 huanyin 仍首选欢迎，选原因时显示 yuan’yin。支持前向补全与一位拼写纠正，不支持换位、智能语义、联想或学习。手选字母最多 32 个。中英文多击都按上述 500 ms 进度规则；已组好的拼音没有自动过期，需用户明确用 DEL/Back/切换等处理。左右有候选时循环选择并滚窗/显示所选拼音，无候选时移光标；上下始终移光标。OK 有候选时把所选词插入光标处、清 composition 并留在编辑器 dirty；无候选时（包括只有原字母无词）弹保存退出确认。EXE 有候选时与 OK 一样接收高亮候选并留在编辑器，无候选时在光标处换行并保留 composition；DEL 在有手选字母时退一位并重查，否则删草稿前一个字符；Back 先清 composition（不弹框、不 dirty）；Alpha 关闭或语言切换清 composition；AC 在草稿有文字或仍有 composition 时弹“清空文本？”确认，确认清空草稿并保留锁存模式，空草稿不弹；“放弃修改？”恢复原文/光标并重置锁存。纯数字/英文的既有行为不变。
 >
-> **配色与引擎**：配色沿用“原始 sRGB 原子 PALETTE → 语义角色 Theme → 活动主题”，共 11 个原子、19 个语义角色（含 control_container/field_container/field_label/field_outline/select_outline/select_default_foreground）；新控件只按角色取色。C 引擎已支持 TextField(kind 7)/InputSelect(kind 8) 及第 11 个 native theme token control_container。§7.13 将 T9Composer 改为手动多击选字母的 PinyinComposer，更新 t9_input.py、key_input.py、mini_apps/navigation.py、core/t9.py（all_entries 全量 posting）、字体加载/预烘资产与测试，并修复 src/firefly_native/firefly_ttf.c 裁剪 glyph 的 mask 行跨度；C ABI、主题 token 与版本字符串未变，新 C 固件必须与 regular16.bin 配套使用。_assets.py 仍 618,059 B / SHA-256 41A9866E687DD16B06332FBEF0B6F453B0DC4C989F20C3EAAC3C6650C084F09C。
+> **配色与引擎**：配色采用“内嵌的完整 Figma M3 Schema → 语义角色 Theme → 活动主题”：light.py、dark.py、blue_lt.py、blue_dt.py 四套内置主题各含 49 个 Schemes 角色与独立 add-ons，键名直接取变量叶名 kebab-case；主题只接受规范的 #RRGGBB，命名原子 PALETTE 已移除。控件当前只按其中 11 个 canonical 角色取色。C 引擎已支持 TextField(kind 7)/InputSelect(kind 8)；Python→C 的 12 槽桥接保留 ABI 字段名并按 canonical 角色填值。§7.13 将 T9Composer 改为手动多击选字母的 PinyinComposer，更新 t9_input.py、key_input.py、mini_apps/navigation.py、core/t9.py（all_entries 全量 posting）、字体加载/预烘资产与测试，并修复 src/firefly_native/firefly_ttf.c 裁剪 glyph 的 mask 行跨度；C ABI、主题 token 与版本字符串未变，新 C 固件必须与 regular16.bin 配套使用。_assets.py 仍 618,059 B / SHA-256 41A9866E687DD16B06332FBEF0B6F453B0DC4C989F20C3EAAC3C6650C084F09C。
   >
 > **里程碑**：先前已完成并实板验证的 StatusBar 浅色原子配色见 §7.7；新 Button/TextField/通用页面/Menu 的固件重编与上板见 §7.9；InputMethod 编辑交互上板见 §7.10；真实数字键盘/多击/激活状态指示的 31 文件 UI 与 63 检查点实板回归见 §7.11；**上一轮 §7.13** 是手动多击选字母拼音（取代智能混合 T9）、第五候选“尼”的原生 TTF 裁剪修复与 regular16 预烘上板：新 C 固件 1,752,160 B（OTA 整槽 padded 1,753,088 B）、新 UI 32 文件/1,316,897 B，主机 12 套 212 项（209 通过、3 旧 Figma 跳过）与实板 23 检查点（18 摘要/状态 + 5 扩展）通过，旧 regular14.bin 已从板载删除。§7.12 的真实 T9 为历史里程碑，已被 §7.13 的手选字母流程取代。**最新 §7.14 进一步加入 EXE 接收候选、KEY8/KEY14 整页滚动与光标跟随、编辑器 Ln、扩至 40,059 条的真实词库与默认保守模糊匹配；已上板且 26 实板检查点通过，详见 §7.14。**旧段落中的“仅主机/未上板/输入法直接提交/不接 T9/2px caret”等是历史状态，不是当前契约。
   >
@@ -40,8 +40,7 @@ EspCalc/
 │   ├── firefly_ui/
 │   │   ├── __init__.py            # 公开节点、主题、页面 builder、Runtime、Navigator
 │   │   ├── nodes.py               # Box/Text/Icon/Image/Button/Spacer/TextField/InputSelect
-│   │   ├── palette.py             # 原始 8-bit sRGB 原子；neutral-96 等
-│   │   ├── theme.py               # 语义角色/alpha 合成/活动主题；兼容旧常量快照
+│   │   ├── theme.py               # ThemeBase：hex 校验/解析、RGB565 与 blend
 │   │   ├── renderer.py            # 纯 Python 参考布局/绘制与 native 分派
 │   │   ├── native_scene.py        # 节点树 → C 引擎扁平场景；每次从活动主题取 tokens
 │   │   ├── runtime.py             # Button/TextField auto 焦点、OK/EXE 激活按钮、逻辑动作、整帧刷新
@@ -77,7 +76,7 @@ EspCalc/
     ├── test_keyboard_input_host.py # 20 个：TextKeyboard 全组/边界/500 ms、真实 Navigator 数字多击/Shift/Alpha/DEL/AC 确认
 │   ├── test_t9_input_host.py      # 33 个：手动多击拼音、真实 zh.t9 全量 posting 精确过滤、上屏/保存、原生整帧一致性
 │   ├── test_t9_lexicon.py         # 14 个：zh/en 紧凑词库、T9Lexicon.search_entries 与全量 all_entries
-    ├── test_theme_host.py         # 8 个：原始原子/语义主题/动态换色（含新角色）
+    ├── test_theme_host.py         # 14 个：hex 主题/注册表/动态换色与渲染
     ├── test_keyboard_host.py      # 10 个标准库测试：映射/锁存去抖/ST7789 窗口命令
     ├── test_rtc_decoder.py        # 7 个：RTC 字节解码与容错
     ├── test_native_ttf.py         # 10 个：真实 C TTF 三字重、轮廓/裁剪 mask、LRU、坏输入
@@ -96,7 +95,7 @@ EspCalc/
 应用 `view(state)` 返回普通节点，不直接碰 GPIO、不 sleep、不拥有绘制循环。`Box` 支持 `free` 绝对定位与水平/垂直线性布局；现有产品页面以 `free` 坐标对齐 Figma。控件：
 - `Button(style=default|primary, icon=none|left|right, state=rest|focused|disabled|auto)`；180×28 是组件样本尺寸，Menu 的按钮为 304×28，MessageBox 的为 148×28。
 - `TextField(value="Text", label="Label", state="rest", action=None, icon="settings", width=198, height=32)`：default/focused/disabled 三态，Figma 也使用 304×32 宽度；`value`/`label` 为字符串，`icon` 可为已烘焙图标名或 `None`。`auto` 进入 Runtime 焦点顺序，激活时调用回调/记录字符串；值由应用持有。**展示为单行**：`single_line` 把 CRLF/CR/LF 与 TAB 换成一个空格，原始 `value` 不改。`label` 为空时不烘焙标签 run。
-- `InputSelect(label, selected=False, width=None, height=33)`：候选芯片，selected 用 primary/on_primary/select_outline 胶囊，否则 control_container/select_default_foreground/field_outline 小圆角；不是焦点控件，由父页面显式改 `selected` 重建。
+- `InputSelect(label, selected=False, width=None, height=33)`：候选芯片，selected 用 primary/on-primary/outline 胶囊，否则 surface-variant/on-surface-variant/outline-variant 小圆角；不是焦点控件，由父页面显式改 `selected` 重建。
 
 `Runtime(view, width=320, height=240, surface=None, focused_key=None)` 收集 state=auto 且 key 非空的 Button/TextField（auto 而无 key 报错）；tab/right/next/down 下一个，shift_tab/backtab/left/prev/up 上一个，enter/space/ok/return 激活；exe 仅当当前焦点是 auto Button 时也激活它，不激活 auto TextField；action 可调用或字符串，返回值存 last_action，回调抛错不吞。set_view(view, redraw=True, focus=None) 可指定新焦点（不存在则回退首项）；redraw=False 供外部已刷新小窗时换树不整帧重绘，下一次导航会画完整当前树。Runtime 本身不轮询硬件；板端 main.py 每轮先调用 Navigator.tick() 再 poll，tick 让编辑器按 monotonic 时钟清理 >500 ms 的隐藏拉丁多击进度，不清 T9 composition、不触发重绘。
 
@@ -130,9 +129,9 @@ EspCalc/
 
 | 状态 | Default | Primary |
 | --- | --- | --- |
-| Rest | 实心圆角胶囊 `control_container`（新稿 #E7E0EC；**旧稿的浅底+outline 描边已移除**），regular16 `on_surface`；无描边。 | 实心 `primary` (#6750A4)，文字/图标 `on_primary` (#FFFFFF)，无描边。 |
-| Focused | 保持 Rest 的实心填充/文字，另加与本体外扩 **3 px**、厚 **2 px**、半径 1000 的 `focus` (#625B71) 环；包围盒 (w+6)×(h+6)，中间留 1 px。 | 同左，primary 填充不变。 |
-| Disabled | 内容填 `on_surface` (#1D1B20) 以 opacity 26/255（约 10.2%）叠到底；文字/图标用 `on_surface` opacity 97/255（约 38%）。Figma 把 primary/default disabled 归一为同一种中性态，所以同图标/文案下二者**按像素相同**，不再人为让 style 着色。 | 与 Default disabled 相同（Figma 的 token 行为）。 |
+| Rest | 实心圆角胶囊 `surface-variant`（新稿 #E7E0EC；**旧稿的浅底+outline 描边已移除**），regular16 `on-surface`；无描边。 | 实心 `primary` (#6750A4)，文字/图标 `on-primary` (#FFFFFF)，无描边。 |
+| Focused | 保持 Rest 的实心填充/文字，另加与本体外扩 **3 px**、厚 **2 px**、半径 1000 的 `secondary` (#625B71) 环；包围盒 (w+6)×(h+6)，中间留 1 px。 | 同左，primary 填充不变。 |
+| Disabled | 内容填 `on-surface` (#1D1B20) 以 opacity 26/255（约 10.2%）叠到底；文字/图标用 `on-surface` opacity 97/255（约 38%）。Figma 把 primary/default disabled 归一为同一种中性态，所以同图标/文案下二者**按像素相同**，不再人为让 style 着色。 | 与 Default disabled 相同（Figma 的 token 行为）。 |
 
 - 所有文字为 EspCalc Sans `regular16`，y+3；框内文字 frame 居中对齐而非旧版左侧起点：无图标 `x+(w-total+1)//2`；左图标 frame 从 x+32 起宽 w−40；右图标 frame 从 x+8 起宽 w−40。左右图标均 20×20，y+4；左图标 x+8，右图标 x+w−28。例如 w=148 的 MessageBox 右图标按钮文字在 108 px 宽中心框居中，旧公式整体偏左已修正。
 - 图标是 FluentSystemIcons-Resizable 的原生 Regular20 轮廓（4×覆盖估计再盒式缩回，alpha 端点 20/185 连续拉伸）；键名稳定为 `calculator`→U+E2FE、`apps_list`→U+E075、`apps`→U+E06F、`settings`→U+EF27、`cancel`→U+E671、`check`→U+E424、旧 `arrow_right`→U+F181。Home 图标名称与 Figma 新字形已同步，不再使用 fixed Regular.ttf 的旧码点/模糊 mask。状态栏另有 16 px 原始光栅图标（§5）。
@@ -140,11 +139,11 @@ EspCalc/
 
 **TextField（Figma 组件集 35:3177，三态各 198×32；Menu 实例宽 304×32）**：
 
-- **Default**：`field_container` #F3EDF7 圆角 8 px，无描边；水平内容从 x+8 起。默认左侧 20×20 `settings` 图标位于 (x+8,y+6)，`on_surface`；标签 EspCalc Sans regular14 `field_label` (#49454F) 位于 x+32,y+6；随后间隔 4 px 接值，regular16 `on_surface` 位于 y+4。无图标时值从 x+8 起；空标签不占宽。Menu 的标签“测试”宽 28，所以值起点 x=64（相对字段）；默认样本“Label”宽 35，值约 x=71。
-- **Focused**：内容同 Default，加圆角 11 的外焦点环：外扩 3 px、厚 2 px、`focus` #625B71，不是胶囊。外环左/上 (x−3,y−3)，尺寸 (w+6)×(h+6)。`state=auto` 且 key 为 Runtime 当前焦点时走这个状态；顶部焦点环会进入字段上方 3 px。
-- **Disabled**：同几何，以 `on_surface` 10.2% 合成填充，图标/标签/值都降为约 38% 可见；图标保持原字形。`value`/`label` 可以是任意字符串，但显示层 `single_line` 会把换行/tab 折叠为空格（一换行符一空格，连续换行即连续空格），原始值不改。`TextField` 没有 caret、选区或硬件输入处理，这些属于输入法应用策略。
+- **Default**：`surface-variant` #E7E0EC 圆角 8 px，无描边；水平内容从 x+8 起。默认左侧 20×20 `settings` 图标位于 (x+8,y+6)，`on-surface`；标签 EspCalc Sans regular14 `on-surface-variant` (#49454F) 位于 x+32,y+6；随后间隔 4 px 接值，regular16 `on-surface` 位于 y+4。无图标时值从 x+8 起；空标签不占宽。Menu 的标签“测试”宽 28，所以值起点 x=64（相对字段）；默认样本“Label”宽 35，值约 x=71。
+- **Focused**：内容同 Default，加圆角 11 的外焦点环：外扩 3 px、厚 2 px、`secondary` #625B71，不是胶囊。外环左/上 (x−3,y−3)，尺寸 (w+6)×(h+6)。`state=auto` 且 key 为 Runtime 当前焦点时走这个状态；顶部焦点环会进入字段上方 3 px。
+- **Disabled**：同几何，以 `on-surface` 10.2% 合成填充，图标/标签/值都降为约 38% 可见；图标保持原字形。`value`/`label` 可以是任意字符串，但显示层 `single_line` 会把换行/tab 折叠为空格（一换行符一空格，连续换行即连续空格），原始值不改。`TextField` 没有 caret、选区或硬件输入处理，这些属于输入法应用策略。
 
-**InputSelect（Figma 组件集 35:288）**：regular16 标签，宽=`measure_text(label,"regular16")+18`（可显式指定），高 33，1 px 描边。Default：`control_container` 底、r=4、描边 `field_outline`、文字 `select_default_foreground` (#49454F)；Selected：`primary` 底、r=100 胶囊、描边 `select_outline`、文字 `on_primary`。文字在整框内水平居中、y+5。它只是可复用显示控件，选择高亮由 InputMethod 页面索引控制。
+**InputSelect（Figma 组件集 35:288）**：regular16 标签，宽=`measure_text(label,"regular16")+18`（可显式指定），高 33，1 px 描边。Default：`surface-variant` 底、r=4、描边 `outline-variant`、文字 `on-surface-variant` (#49454F)；Selected：`primary` 底、r=100 胶囊、描边 `outline`、文字 `on-primary`。文字在整框内水平居中、y+5。它只是可复用显示控件，选择高亮由 InputMethod 页面索引控制。
 
 
 ### 4.2 Home（Figma 节点 30:226）
@@ -153,14 +152,14 @@ EspCalc/
 
 | 元素 | 位置/尺寸 | 内容 |
 | --- | --- | --- |
-| StatusBar | (0,0) 320×24 | `status_bar` 浅色带；左 `主页` regular14、右紧凑 regular14 时钟，见 §4.3。 |
-| 欢迎语 | (8,32) 304×23 | `欢迎使用 ESP32-S3 Calc!` regular16 `on_surface`（#1D1B20，居中；不再用 neutral-0 纯黑）。 |
+| StatusBar | (0,0) 320×24 | `surface-variant` 浅色带；左 `主页` regular14、右紧凑 regular14 时钟，见 §4.3。 |
+| 欢迎语 | (8,32) 304×23 | `欢迎使用 ESP32-S3 Calc!` regular16 `on-background`（#1D1B20，居中；不再用纯黑 #000000）。 |
 | 计算器 | (8,63) 304×28 | **primary**，左图标 `calculator`（U+E2FE），action 占位 `calculator`。 |
 | 主菜单 | (8,99) 304×28 | **default filled**，左图标 `apps_list`（U+E075），action 回调打开真实 MenuApp。 |
 | 快应用 | (8,135) 304×28 | **default filled**，左图标 `apps`（U+E06F），action 占位 `apps`。 |
 | 设置 | (8,171) 304×28 | **default filled**，左图标 `settings`（U+EF27），action 占位 `settings`。 |
 
-初始 interactive 焦点 `home-calculator`。新版顺序把“主菜单”移到第二、主菜单/快应用/设置均为实心 `control_container` 无描边；下方空白是既定留白。StatusBar 仍是 24 px 浅色带、regular14 页名与紧凑时钟，Home y=0..23 为 bar、内容从 y≥24 开始。Figma 1× 导出只作本机参考；纯 Python 与 native 输出逐字节相同，RGB565 量化/烘焙 hinting/AA 与 Figma RGBA 导出不完全相同。
+初始 interactive 焦点 `home-calculator`。新版顺序把“主菜单”移到第二、主菜单/快应用/设置均为实心 `surface-variant` 无描边；下方空白是既定留白。StatusBar 仍是 24 px 浅色带、regular14 页名与紧凑时钟，Home y=0..23 为 bar、内容从 y≥24 开始。Figma 1× 导出只作本机参考；纯 Python 与 native 输出逐字节相同，RGB565 量化/烘焙 hinting/AA 与 Figma RGBA 导出不完全相同。
 
 **通用页面 builder 的默认样例（Figma UI 页 30:283 / 34:367 / 消息框）**：三个 builder 不直接读硬件或维持全局状态；时间参数默认 `CLOCK_FALLBACK="--:--"`，预览/调用者显式传真实时钟。`parent_page_name` 默认 `"Parent"` 仅为独立组件展示；产品里 Navigator 总是传上一页实际标题。`interactive=False` 生成静态参考态，`interactive=True` 把可交互按钮/TextField 设为 `auto`（静态预览用 focused/rest 显式状态对齐 Figma）。
 
@@ -169,19 +168,19 @@ EspCalc/
   - Button `key="menu-message"`，绝对 (8,72) 304×28：default、icon none、rest/auto、文案“测试消息”。激活调用 `on_message`（实时 `MenuApp._show_message`）。
   - `MenuApp(title="主菜单", initial_focus=None)` 保存 `field_value`、`message_label`、`message_result`；打开编辑传 `on_commit=self._commit_field`，仅成功提交时更新原始字段值；消息框确认/取消只记录 `message_result='confirm'/'cancel'`，便于测试导航而不做业务弹窗提示。
 - **InputMethod** — build_input_method(time_text=CLOCK_FALLBACK, colon_visible=True, parent_page_name="Parent", page_name="输入法", text=INPUT_DEFAULT_TEXT, composition=INPUT_DEFAULT_COMPOSITION, candidates=INPUT_DEFAULT_CANDIDATES, selected_index=1, caret=True, cursor=None, indicators=(), scroll_top=0)。StatusBar show_back=True、line_number=光标视觉行+1（1 基）、PageName 使用传入的自定义字符串（预览默认 输入法）、clock_font="regular16"、状态槽 indicators=() 默认不隐藏任何“通常状态”以外的指示（实际只显示传入的激活项；runtime InputMethodApp 默认四状态全关）。静态 Figma 全显示样例可显式传 indicators=INPUT_INDICATORS=("chinese","english","shift","alpha")。背景 background。candidates=() 合法且省略整个候选条；非空时 selected_index 必须为范围内整数，空候选时忽略该值。cursor=None 默认为末尾，显式值必须是 0..len(text) 的非 bool 整数；非法 page_name/cursor/候选标签抛类型或取值错误。InputMethodApp 同样允许自定义页名（默认 输入法），Menu 从字段进入以 field_label 为页名、空候选且 cursor=len(text)；它还持有 TextKeyboard 与 PinyinComposer（T9Composer 为兼容别名），默认走 T9FuzzySearch，真实中文候选由手选拼音经词库产生，而非传入演示列表。scroll_top 必须是非 bool 非负整数并夹到 max(0, 总视觉行数−6)；仅渲染视口逻辑行。完整词库/输入规则见 §7.14。
-  - 正文字体 regular16 on_surface，从 (8,32) 起按最长 304 px 贪心换行（ASCII 词整体换行、超长词硬切、换行保留空段），行高 22 px；静态样例三行是 The Quick Brown Fox Jumps Over The / Lazy Dog / 龙跳天门 虎卧凤阁。每行非空文字一个 Text 节点 input-line-（逻辑行附件 key 为 input-line-逻辑索引）。可见视口 6 行（INPUT_MAX_LINES）；builder 接受超过 6 行的静态 text（§7.14 起可滚动），空文本行可不生成 Text 但仍占逻辑行。InputMethodApp 的草稿容量 INPUT_MAX_TEXT_LINES=128 个视觉行，超过则拒绝插入；EXE/真实键盘换行与软换行都能触发滚动跟随。
+  - 正文字体 regular16 on-background，从 (8,32) 起按最长 304 px 贪心换行（ASCII 词整体换行、超长词硬切、换行保留空段），行高 22 px；静态样例三行是 The Quick Brown Fox Jumps Over The / Lazy Dog / 龙跳天门 虎卧凤阁。每行非空文字一个 Text 节点 input-line-（逻辑行附件 key 为 input-line-逻辑索引）。可见视口 6 行（INPUT_MAX_LINES）；builder 接受超过 6 行的静态 text（§7.14 起可滚动），空文本行可不生成 Text 但仍占逻辑行。InputMethodApp 的草稿容量 INPUT_MAX_TEXT_LINES=128 个视觉行，超过则拒绝插入；EXE/真实键盘换行与软换行都能触发滚动跟随。
   - caret 是 primary 的 **1×18** 小 Box（INPUT_CARET_WIDTH=1、INPUT_CARET_GAP=1，粗 1 px 且紧贴文字）：x = 8 + caret_position(text,"regular16",304,cursor) 行内偏移 + 1，y = 32 + (光标视觉行号−scroll_top)×22 + 5（仅光标在可见视口内绘制）；默认样例末尾在 (141,81)，空文本在 (9,37)，另见 §7.12 修订前后的历史值。软换行/显式空行/末尾换行均有稳定映射；caret=False 可隐藏；编辑器另绘 StatusBar status-line=Ln(视觉行号+1)。InputMethodApp 的方向键、EXE/换行、候选上屏、真实键盘英文多击/中文手选拼音/DEL/AC 都会维护同一 cursor 并重建视图；没有手选拼音时 DEL 删除光标前一个 Unicode 字符并左移；仍没有字符选区、剪切板、撤销或鼠标/触摸定位。
-  - 分隔线 Box (8,166) 304×2，field_outline。composition regular16 on_surface (8,172) 304×23，非空才绘制；静态 builder 默认显示 Figma 的 ni’h（U+2019），从字段打开的真实应用初始为空。候选条 input-candidates 在 (8,199) 304×33，仅非空候选时存在。candidate_positions 计算全部候选的绝对位置（宽=advance+18、间距 4、从 x=8 起）；candidate_window(candidates, selected_index) 从当前高亮向左再向右扩展至屏幕 312 px 可用宽度，生成最多 6 个可见 InputSelect（高 33、局部 x=显示绝对位置−8）。独立 Figma 样例默认 8 个 ("nih","你好","你会","你还","你和","你很","拟合","霓虹")、selected_index=1；它的演示候选不是拼音引擎。真实应用的中文输入由 PinyinComposer（§7.14）把中文 Alpha 多击先选成具体字母，再从片上 zh.t9（40,059 条）按精确频序→前缀补全→一位近邻取最多 20 条；按当前选中候选显示其拼音，左右循环，OK 或 EXE 有候选时插入；Back/DEL/取消/切换模式按 §7.14 清理。
-- **MessageBox** — `build_message_box(time_text=CLOCK_FALLBACK, colon_visible=True, parent_page_name="Parent", header="Header", message="Message", cancel_label="取消", confirm_label="确定", on_cancel=None, on_confirm=None, interactive=False, cancel_glyph="cancel", confirm_glyph="check")`。StatusBar `show_back=True`、**PageName 固定为 `MESSAGE_PAGE_NAME="消息"`**，builder 与 `MessageBoxApp` 都不接受 `page_name` 覆盖参数（调用方只可定制 header、正文、按钮和回调；父标题由 Navigator 注入）。Header regular20 `on_surface` (8,32) 304×29；正文 regular14 `on_surface` 从 (8,69) 起宽 304 自动换行、行高 20 px（每行 Text 高 20）。按钮固定底部 y=204 h=28 w=148：取消 default/icon right/cancel× 在 x=8；确定 primary/icon right/check✓ 在 x=164，两者各 4 px 间距归属 button。静态预览取消 rest、确定 focused；interactive 时两者 auto，Runtime 的自然首焦点是`message-cancel`，`MessageBoxApp.initial_focus="message-confirm"` 使用户首次进入默认选确定。应用构造参数 `on_confirm`/`on_cancel` 可调用回调；`page_name` 不属于公开覆盖参数（builder/App 传它都会 TypeError），所有实例标题固定 `消息`。放弃修改框和保存确认框均为其通用实例（自定义 header/message/两按钮文案），此时父提示是当前编辑器标题，如退出保护显示 `←测试 消息`，确定/取消结果只用于回调与导航，不执行业务保存以外的操作。
+  - 分隔线 Box (8,166) 304×2，outline-variant。composition regular16 on-background (8,172) 304×23，非空才绘制；静态 builder 默认显示 Figma 的 ni’h（U+2019），从字段打开的真实应用初始为空。候选条 input-candidates 在 (8,199) 304×33，仅非空候选时存在。candidate_positions 计算全部候选的绝对位置（宽=advance+18、间距 4、从 x=8 起）；candidate_window(candidates, selected_index) 从当前高亮向左再向右扩展至屏幕 312 px 可用宽度，生成最多 6 个可见 InputSelect（高 33、局部 x=显示绝对位置−8）。独立 Figma 样例默认 8 个 ("nih","你好","你会","你还","你和","你很","拟合","霓虹")、selected_index=1；它的演示候选不是拼音引擎。真实应用的中文输入由 PinyinComposer（§7.14）把中文 Alpha 多击先选成具体字母，再从片上 zh.t9（40,059 条）按精确频序→前缀补全→一位近邻取最多 20 条；按当前选中候选显示其拼音，左右循环，OK 或 EXE 有候选时插入；Back/DEL/取消/切换模式按 §7.14 清理。
+- **MessageBox** — `build_message_box(time_text=CLOCK_FALLBACK, colon_visible=True, parent_page_name="Parent", header="Header", message="Message", cancel_label="取消", confirm_label="确定", on_cancel=None, on_confirm=None, interactive=False, cancel_glyph="cancel", confirm_glyph="check")`。StatusBar `show_back=True`、**PageName 固定为 `MESSAGE_PAGE_NAME="消息"`**，builder 与 `MessageBoxApp` 都不接受 `page_name` 覆盖参数（调用方只可定制 header、正文、按钮和回调；父标题由 Navigator 注入）。Header regular20 `on-background` (8,32) 304×29；正文 regular14 `on-background` 从 (8,69) 起宽 304 自动换行、行高 20 px（每行 Text 高 20）。按钮固定底部 y=204 h=28 w=148：取消 default/icon right/cancel× 在 x=8；确定 primary/icon right/check✓ 在 x=164，两者各 4 px 间距归属 button。静态预览取消 rest、确定 focused；interactive 时两者 auto，Runtime 的自然首焦点是`message-cancel`，`MessageBoxApp.initial_focus="message-confirm"` 使用户首次进入默认选确定。应用构造参数 `on_confirm`/`on_cancel` 可调用回调；`page_name` 不属于公开覆盖参数（builder/App 传它都会 TypeError），所有实例标题固定 `消息`。放弃修改框和保存确认框均为其通用实例（自定义 header/message/两按钮文案），此时父提示是当前编辑器标题，如退出保护显示 `←测试 消息`，确定/取消结果只用于回调与导航，不执行业务保存以外的操作。
 
 
 ### 4.3 可复用 StatusBar、RTC 秒与冒号闪烁
 
 `StatusBar(time_text, width=320, x=0, y=0, key="status-bar", colon_visible=True, page_name="主页", show_back=False, parent_page_name="Parent", indicators=(), clock_font="regular14")` 是 `Box` 子类，只负责色带、页名、可选返回组/状态图标和时钟；不读 I2C、不取全局时间、不拥有循环。可放到其他 screen 的任意 `(x,y)` 或较窄宽度；`time_text` 仅接受合法 24 小时 `HH:MM` 或 `--:--`；`colon_visible`、`show_back` 必须是 bool；`clock_font` 只接受 `regular14`/`regular16`；`page_name=None` 隐藏页名（供局部时钟窗）；`indicators` 是 `chinese`/`english`/`shift`/`alpha` 的无重复可迭代对象，不接受字符串，非法类型/未知项抛 `TypeError`/`ValueError`。这是可复用 UI 组件；本轮新增的 Menu/InputMethod/MessageBox 与通用返回保护框已实际复用返回组、16 px regular16 时钟与输入指示器（见 §4.2）。
 
-- **新版组件规格（Figma StatusBar 34:218，Home 实例 30:226）**：320×24、圆角外的实心带为 `status_bar` 角色（Surface Container Highest，浅色主题 `#E7E0EC` → RGB565 `0xE6FD`），正文/图标使用 `status_foreground`（On Surface Variant `#49454F` → `0x4A2A`）。`STATUS_HEIGHT=24`、`STATUS_PADDING=4`、`STATUS_GAP=4`、`STATUS_ICON_GAP=2`；默认 `clock_font=regular14`、`page_name=主页`、无返回/指示器，这正是当前 Home 的用法。`StatusBar` 节点在构造时从活动主题解析颜色。
-- **Home 实例**：页名 Text `主页` `(4,2,28,20)`，`regular14`、`status_foreground`；时钟 Text `(280,2,36,20)`，`regular14`、同色。整条 y=0..23 为背景，Home 其他内容仍从 y≥24 开始；欢迎语与四按钮坐标未改。
-- **主组件/后续页面复用**：`show_back=True` 生成 `back` 组（x=4、y=0、高 24、宽=16+`measure_text(parent_page_name,"regular14")`），内含 16×16 `arrow_left` 图标（本地 `(0,4)`）和 `parent-page-name` Text（本地 `(16,2)`，regular14）；默认 `Parent` 宽 44，所以组宽 60，随后页名 x=68。返回组用烘焙的 `status_back_foreground` 颜色，等价于 `neutral-30` 以 alpha 204/255 叠在 `status_bar` 上，有效色约 `#69646E`，避免依赖节点级 opacity。`indicators` 放在时钟左侧、与时钟隔 4 px，每项 16×16、项间 2 px：`chinese`/`english` 分别画 `中`/`英`（`bold14`，居中），`shift`/`alpha` 是 16 px Resizable 图标 `shift`→U+EA16、`alpha`→U+F312，均用前景角色。例：输入法实例 `page_name="输入法", show_back=True, indicators=("chinese","english","shift","alpha"), clock_font="regular16"` 的 `中/英/shift/alpha` 依次在 x=201/219/237/255（y=4），时钟框 `(275,0,41,23)`；主组件默认的 shift/alpha `visible:false` 在本 API 即不传入。Home 仍只用默认实例；实时流程进入 Menu 后显示 `←主页 主菜单`，进入输入法/消息框显示 `←主菜单 输入法` 或 `←主菜单 消息`（均由父页实际标题决定）。
+- **新版组件规格（Figma StatusBar 34:218，Home 实例 30:226）**：320×24、圆角外的实心带为 `surface-variant`（Figma `Schemes/Surface Variant`，浅色主题 `#E7E0EC` → RGB565 `0xE6FD`），正文/图标使用 `on-surface-variant`（Figma `Schemes/On Surface Variant`，浅色 `#49454F` → `0x4A2A`）。`STATUS_HEIGHT=24`、`STATUS_PADDING=4`、`STATUS_GAP=4`、`STATUS_ICON_GAP=2`；默认 `clock_font=regular14`、`page_name=主页`、无返回/指示器，这正是当前 Home 的用法。`StatusBar` 节点在构造时从活动主题解析颜色。
+- **Home 实例**：页名 Text `主页` `(4,2,28,20)`，`regular14`、`on-surface-variant`；时钟 Text `(280,2,36,20)`，`regular14`、同色。整条 y=0..23 为背景，Home 其他内容仍从 y≥24 开始；欢迎语与四按钮坐标未改。
+- **主组件/后续页面复用**：`show_back=True` 生成 `back` 组（x=4、y=0、高 24、宽=16+`measure_text(parent_page_name,"regular14")`），内含 16×16 `arrow_left` 图标（本地 `(0,4)`）和 `parent-page-name` Text（本地 `(16,2)`，regular14）；默认 `Parent` 宽 44，所以组宽 60，随后页名 x=68。返回组颜色在运行时由 `ThemeBase.blend("on-surface-variant", "surface-variant", 204)` 合成（Figma 的 On Surface Variant 以 alpha 204/255 叠在 Surface Variant 上），浅色有效值约 `#69646E`，避免依赖节点级 opacity。`indicators` 放在时钟左侧、与时钟隔 4 px，每项 16×16、项间 2 px：`chinese`/`english` 分别画 `中`/`英`（`bold14`，居中），`shift`/`alpha` 是 16 px Resizable 图标 `shift`→U+EA16、`alpha`→U+F312，均用前景角色。例：输入法实例 `page_name="输入法", show_back=True, indicators=("chinese","english","shift","alpha"), clock_font="regular16"` 的 `中/英/shift/alpha` 依次在 x=201/219/237/255（y=4），时钟框 `(275,0,41,23)`；主组件默认的 shift/alpha `visible:false` 在本 API 即不传入。Home 仍只用默认实例；实时流程进入 Menu 后显示 `←主页 主菜单`，进入输入法/消息框显示 `←主菜单 输入法` 或 `←主菜单 消息`（均由父页实际标题决定）。
 - **紧凑时钟与右对齐**：`CLOCK_COLON_GAP=""`（保留常量以免破坏导入；旧版两侧各一空格的 `17 : 35` 分组排版已被新稿替换）。`display_text` 可见为 `17:35`，`time_text` 仍是 `17:35`；`CLOCK_TEXT_WIDTH=36`（regular14）、`CLOCK_LARGE_TEXT_WIDTH=41`（regular16）。时钟不是简单左贴框：用烘焙 advance 右锚，`clock_x = width - 4 - clock_w`，Text 的起点 `clock_origin = clock_x + clock_w - 1 - measure_text(display_text, clock_font)`。regular14 的 `19:42` advance 合计 35，所以起点 x=280；普通时间与更窄的 `--:--`（advance 23，起点 292）保持同一右边界。regular16 普通时间起点 276、回退起点 288。
 - **不抖动**：隐藏冒号时以烘焙的零墨私有字符 U+2060（advance 与冒号相同）只替换冒号，不重建宽度；`17:35` 的可见/隐藏只在右侧时钟窗内相对 x=24,25、y=10,11,16,17 的 8 个冒号像素不同，时分数字的原点与墨迹不变。显隐是 `colon_visible` 状态；`--:--` 未知时间始终显示冒号。
 - `PCF8563(sda=4,scl=5,freq=100000,i2c_id=0)` 读 `0x51` 起 9 寄存器；`RTCReading.hhmm()`、`.seconds`。解码检查 STOP、VL、BCD nibble、日历范围/闰年；采用字段有效位（秒/分 &0x7F、时 &0x3F、日 &0x3F、周 &0x07、月 &0x1F、年）。只解释 24 小时布局；实机有字段外高位非零但低字段为有效 BCD 的情况，不误判为 12 小时或直接判损坏。完整硬件历史见 [RTC 实测](../testing/rtc.md)。
@@ -189,32 +188,35 @@ EspCalc/
 - **局部时钟窗（已部署，实板原生黄金已验证）**：`STATUS_CLOCK_REGION_WIDTH=48`、`STATUS_CLOCK_REGION_X=272`，由 `main.STATUS_REGION_WIDTH` 引用。变化时先生成 `StatusBar(text, width=48, colon_visible=..., page_name=None)`，`render_tree(...,48,24,status_frame)` 后 `display.show_region(status_frame,272,0)`，只覆盖 GRAM 的 x=272..319,y=0..23（旧版是左侧 x=0..47 的 48×20）。主机测试验证它与整幅 Home 的同区逐字节相同；实板原生回归的 48×24 时钟显/隐黄金也覆盖了该窗口。隐藏冒号改动的绝对像素为 x=296,297 与 y=10,11,16,17 的组合。整分钟变化时 Runtime 的视图以 `redraw=False` 更新，保留焦点；下次键盘导航的整帧 refresh 会用新钟点。RTC 电压低时仅显示回退 `--:--`，未测得板端运行中分钟切换的局部上传耗时，不沿用旧窗口数据作性能承诺。
 - 这是不中断键盘扫描的专用小窗，不是通用脏矩形引擎；键盘导航的整帧仍然全绘制/全上传。
 
-### 4.4 配色原子与可切换主题（语义 token）
+### 4.4 配色 Schema 与可切换主题（Figma 变量键）
 
-配色分为三层，组件只读取语义角色，不内嵌原始色值：
+配色数据、运行时角色与活动主题分层如下；组件只读取语义角色，不内嵌原始色值。
 
-1. **原子层** [`palette.py`](../../src/firefly_ui/palette.py)：`PALETTE` 是唯一原始 8-bit sRGB 色值表。本轮 Button/TextField 新稿所需的 `neutral-96` (#F3EDF7) 加入后共 11 个原子：`neutral-0/10/30/40/50/80/90/96/98/100`、`purple-40`。原子只描述“是什么颜色”，不绑定语义，不含 RGB565、控件或状态，也不是主题选择器的公开选项。
-2. **语义层与主题** [`theme.py`](../../src/firefly_ui/theme.py)：`LIGHT_SCHEME` 把角色映射到原子名，或映射到 `("over", 源原子, 背景原子, alpha字节)` 这样的合成角色。`Theme(name, scheme, palette=None)` 在构造时解析并校验原子/通道/alpha，再量化为 RGB565；`theme.rgb(role)`/`theme.color(role)` 是读取入口，未知角色/原子/坏定义显式报错。`LIGHT_THEME = Theme("light", LIGHT_SCHEME)` 是默认主题；当前成品主题只有这一套，但任何 `Theme` 都可注册为不同配色。
-3. **活动主题与兼容 API**：`THEMES` 注册表 + `register_theme`/`get_theme`/`set_theme`；`set_theme(name)` 返回前一个主题名。`theme_color(role)` 与 `get_theme().color(role)` 等价的动态入口。旧 `BACKGROUND/ON_SURFACE/PRIMARY/STATUS_BAR/...` 常量保留为浅色主题的兼容快照，不是新的原始色源。切换只改进程内活动主题，无持久化/切换界面，也不动 C ABI。
+1. **内置主题的完整 Schema**：[`light.py`](../../src/firefly/themes/light.py)、[`dark.py`](../../src/firefly/themes/dark.py)、[`blue_lt.py`](../../src/firefly/themes/blue_lt.py)、[`blue_dt.py`](../../src/firefly/themes/blue_dt.py) 分别定义 `LightTheme`（`light`）、`DarkTheme`（`dark`）、`BlueLTTheme`（`blue-lt`）、`BlueDTTheme`（`blue-dt`）。每个类的 `DEFAULT_SCHEME` 按 Figma 变量顺序内嵌对应 M3 mode 的全部 **49 个** `Schemes` 色彩角色，值为大写 `#RRGGBB`；键就是变量叶名 kebab-case（如 `Schemes/On Surface` → `on-surface`、`Schemes/On Primary` → `on-primary`），包含 container、fixed、inverse、shadow/scrim 和 surface 系列，不引入 `field_label`/`status_*` 等实现别名。类属性 `ADD_ONS` 单独保存 kit-only `section-background`，不混入角色字典，`rgb("section-background")` 不是有效调用；`SCHEMA_VERSION`、`FIGMA_FILE`、`FIGMA_COLLECTION`、`FIGMA_MODE`、`IS_DEFAULT_MODE`、`CAPTURED_AT` 保留快照来源。147 个 `State Layers/*` 尚未存为角色，用到再补。
+2. **hex 解析与运行时合成**：[`theme.py`](../../src/firefly/themes/theme.py) 的 `ThemeBase` 构造时只接受规范的、大写六位 `#RRGGBB`，把每个角色解析成 8-bit sRGB 并量化为 RGB565；`rgb(role)` 返回 `(r, g, b)`，`color(role)` 返回 RGB565，未知角色或非 hex/旧命名原子定义显式报错。自定义主题直接向 `ThemeBase("name", roles)` 传入完整 hex 角色；`PALETTE`、独立 `palette.py`、`("over", ...)` 色值定义和 `palette` 参数均已移除。需要透明度时只调用运行时 `ThemeBase.blend(foreground, backdrop, alpha)`：两个参数都是已解析的角色名，按 source-over 返回 RGB565（alpha 必须是 0..255 的非 bool 整数），结果不会写入 scheme。
+3. **注册表与活动主题**：[`themes/__init__.py`](../../src/firefly/themes/__init__.py) 在导入时实例化 `LIGHT_THEME`、`DARK_THEME`、`BLUE_LT_THEME`、`BLUE_DT_THEME`，并用 `LIGHT_SCHEME`、`DARK_SCHEME`、`BLUE_LT_SCHEME`、`BLUE_DT_SCHEME` 暴露各 `DEFAULT_SCHEME`。`THEMES` 的键为 `light`、`dark`、`blue-lt`、`blue-dt`，初始活动主题仍是 `light`；`get_theme(name)` 按名取单例，`register_theme` 注册自定义主题，`set_theme(name)` 切换并返回前一个名字，`theme.color(role)`/`theme.blend(...)` 代理当前主题。切换只改进程内状态，不持久化、不自动选择系统主题，也不动 C ABI；节点在构建时取色，切换后需重建视图再渲染。
 
-| 语义角色 | 浅色主题定义（sRGB） | 用途 |
-| --- | --- | --- |
-| `background` / `surface_container_highest` | `neutral-98` (#FEF7FF) / `neutral-90` (#E7E0EC) | 页面底 / Surface Container Highest 兼容角色 |
-| `on_surface` / `on_surface_variant` | `neutral-10` (#1D1B20) / `neutral-40` (#625B71) | 正文/标题/默认按钮文字、禁用合成源 / Splash 辅助文字 |
-| `outline` / `outline_variant` / `focus` | `neutral-80` (#CAC4D0) / `neutral-50` (#79747E) / `neutral-40` (#625B71) | 通用边线 / 次要线 / 焦点环 |
-| `primary` / `on_primary` / `black` | `purple-40` (#6750A4) / `neutral-100` (#FFFFFF) / `neutral-0` (#000000) | Primary Button/选中芯片及反色文字；`black` 仅兼容保留（欢迎语已改用 on_surface） |
-| `status_bar` / `status_foreground` | `neutral-90` / `neutral-30` (#49454F) | 状态栏底 / 页名、时钟、输入指示器 |
-| `status_back_foreground` | `over(neutral-30, neutral-90, 204)` | 返回箭头与 Parent，预合成等效 Figma 80% opacity（有效约 #69646E） |
-| `control_container` | `neutral-90` (#E7E0EC) | **本轮新增**：Default Button 实心填充、Default InputSelect 底 |
-| `field_container` | `neutral-96` (#F3EDF7) | **新增**：TextField Default/Focused 填充（RGB565 0xF77E） |
-| `field_label` | `neutral-30` (#49454F) | **新增**：TextField 标签 |
-| `field_outline` | `neutral-80` (#CAC4D0) | **新增**：TextField 分隔线、Default InputSelect 1 px 描边 |
-| `select_outline` | `neutral-50` (#79747E) | **新增**：Selected InputSelect 1 px 描边 |
-| `select_default_foreground` | `neutral-30` (#49454F) | **新增**：未选 InputSelect 文字 |
+当前 C ABI 与控件消费下表 11 个 canonical 运行时角色；四套内置主题都定义这 11 个键。每套的另外 38 个 M3 角色同样已解析、可经 `theme.rgb(role)`/`theme.color(role)` 读取，但尚无控件直接消费。浅色 TextField 等容器按实际绑定取 `surface-variant` 的 #E7E0EC（不再使用旧稿的 #F3EDF7）。
 
-`renderer.py` 的默认文本、Button/TextField/InputSelect 绘制与清屏色都实时读活动主题；`native_scene.theme_tokens()` 交给真实 C 引擎的元组现为 **11 项**：原 `(background,on_surface,on_primary,primary,outline,outline_variant,focus)` + 三个按钮几何值，末尾新增 `control_container`。TextField 其余颜色、InputSelect 两种底色/描边/墨色在编译节点行时从活动主题取，C 引擎只收 RGB565 结果，不持有原始原子。`Home`、`Splash`、`StatusBar` 与新页面 builder 在构建节点时按活动主题解析角色，因此换主题后需重建视图再渲染（`Runtime.set_view`/`Navigator.refresh` 可复用）。主机测试注册探针主题后确认 Home/StatusBar/Splash/新控件/三页面像素、Python 与 native 输出和 C theme tokens 一起改变，恢复 light 后黄金不变。原始 `PALETTE`、语义角色与活动主题是后续配色切换系统的基础；本轮未实现设置页里的主题选择、多套成品主题或持久化。
+| 运行时角色 | `LightTheme`（sRGB） | `DarkTheme`（sRGB） | 用途 |
+| --- | --- | --- | --- |
+| `background` | `#FEF7FF` | `#141218` | 页面/视图根背景 |
+| `on-background` | `#1D1B20` | `#E6E0E9` | 页面级标题、欢迎语、消息与输入法正文 |
+| `surface` | `#FEF7FF` | `#141218` | Figma Surface 基础表面（与 background 同值，保留独立变量） |
+| `on-surface` | `#1D1B20` | `#E6E0E9` | 控件内部文字/图标（Button/Checkbox/Switch 标签、TextField 值/图标）及禁用合成源 |
+| `surface-variant` | `#E7E0EC` | `#49454F` | StatusBar、Button/TextField 与默认 InputSelect 的填充 |
+| `on-surface-variant` | `#49454F` | `#CAC4D0` | StatusBar 文字/图标、TextField 标签、默认 InputSelect 文字；返回组合成源 |
+| `outline` | `#79747E` | `#938F99` | Figma Outline：Selected InputSelect 与 Switch 的描边/边界 |
+| `outline-variant` | `#CAC4D0` | `#49454F` | Figma Outline Variant：默认 InputSelect 与分隔线等次要描边 |
+| `primary` | `#6750A4` | `#D0BCFF` | Primary/选中态填充、编辑器 caret |
+| `secondary` | `#625B71` | `#CCC2DC` | Figma Secondary：焦点环、Splash 状态与品牌文字 |
+| `on-primary` | `#FFFFFF` | `#381E72` | primary 之上的文字、图标与选中态 ink |
 
+`renderer.py` 的默认文本、Button/TextField/InputSelect 绘制与清屏色都实时读活动主题。`firefly.native.scene.theme_tokens()` 交给真实 C 引擎的元组为 12 项，按位置是 `(background, on-surface, on-primary, primary, outline-variant, outline, secondary, BUTTON_WIDTH, BUTTON_HEIGHT, FOCUS_OUTSET, surface-variant, on-surface-variant)`。`ff_theme` 的结构体字段名/槽位是 C ABI，不改名；Python 桥接负责 canonical → ABI 槽映射：C 的 `outline_variant` 槽实际填 Figma `outline`，旧的 `outline` 槽填 `outline-variant`，`focus` 槽填 `secondary`，`control_container` 槽填 `surface-variant`，`field_label` 槽填 `on-surface-variant`。这些 ABI 槽名不是 Python 主题键，也不出现在内置 `DEFAULT_SCHEME` 中。
 
+`compile_controls` 编译控件时，TextField Default/Focused 填充取 `surface-variant`、标签取 `on-surface-variant`、图标/值取 `on-surface`、焦点环取 `secondary`；InputSelect Default 填充/文字/描边取 `surface-variant`/`on-surface-variant`/`outline-variant`，Selected 取 `primary`/`on-primary`/`outline`。Disabled 的 10.2% 填充由 `on-surface` 合成，不设独立颜色键。`StatusBar` 的背景/文字分别取 `surface-variant`/`on-surface-variant`，返回组用 `theme.blend("on-surface-variant", "surface-variant", 204)` 合成。`Home`、`Splash`、`StatusBar` 与新页面 builder 在构建节点时按活动主题解析角色（`Home`/`Splash` 页面级文字取 `on-background`，控件内文字取 `on-surface`），因此换主题后需重建视图再渲染（`Runtime.set_view`/`Navigator.refresh` 可复用）。主机测试校验四套主题的 49 个角色、元数据和 add-ons 与归档逐项一致，解析出的 sRGB/RGB565 精确正确；还覆盖 hex 校验、旧命名原子/合成定义被拒绝、注册表、`blend` 合成、Light/Dark 实际渲染与 `light → dark → light` 黄金恢复。尚未实现设置页里的主题选择、系统主题跟随或持久化。
+
+四份 JSON 可读归档见 [Figma M3 色彩 Schema 快照](schemas/README.md)。运行时直接使用四个 `.py` 主题类中内嵌的数据，不读取 JSON；现有 `tools/deploy_ui.py` 的 `src/**/*.py` 文件集因此自动包含全部四套主题和完整 Schema（`blue_lt.py`/`blue_dt.py` 也在内），无需另外部署设计文档。JSON 快照保留作来源与逐项核对，147 个 `State Layers/*` 暂不保存，用到再归档。
 
 ## 5. 字库、图标、Logo 与资产
 

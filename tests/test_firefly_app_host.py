@@ -259,7 +259,7 @@ class AppHostTests(unittest.TestCase):
         self.assertEqual(menu.field.state, 'focused')
         self.assertEqual(app.focus_manager.focused, menu.field)
         menu_frame = reference_menu_frame()
-        self.assertEqual(sha(menu_frame), '47f9ac7dd1df38097acb24863cabe8b62d8e423af1ebb23ea92ddddf5c93df32')
+        self.assertEqual(sha(menu_frame), '99f0e0b31b4ec88574c23214c8b0d5f4772573fde4e6a9d7bcc3b8faeff418cf')
         self.assert_last_show(menu_frame)
         self.assertEqual(self.frame(), menu_frame)
         self.assertEqual(self.keyboard.times, [1000, 1001, 1002])
@@ -470,7 +470,7 @@ class AppHostTests(unittest.TestCase):
         self.assertEqual(menu.message_button.state.value, 'focused')
         self.assertEqual(menu.field.state, 'rest')
         expected_menu = reference_menu_frame(down=True)
-        self.assertEqual(sha(expected_menu), 'af31fe01708a916953e8d2f017f48d8ce2197237107dc05e33e34b587dc0219b')
+        self.assertEqual(sha(expected_menu), '663405dd174176077b2d27f6aa489e478477100b0fab80567786dd6bf4cb6332')
         self.assertEqual(self.frame(), expected_menu)
         # Losing focus must clear the field's ring outside its own bounds.
         self.assertEqual([call[1:5] for call in self.display.calls[-2:]],

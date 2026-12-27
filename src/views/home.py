@@ -48,7 +48,7 @@ class HomeView(ContentView):
         # The status bar and body are two rows of one vertical stack.
         self.body = self.layout.add(StackPanel(spacing=8, margin=(8, 0, 8, 0)))
         self.body.add(TextBlock(WELCOME, font='regular16',
-                                color=_theme.color('on_surface'),
+                                color=_theme.color('on-background'),
                                 height=23, align='center'))
         buttons = []
         for unused_key, label, glyph, style, action_name, unused_y in HOME_ENTRIES:

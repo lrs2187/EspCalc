@@ -265,7 +265,7 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_measure_change_double_buffers_old_union_new_bounds(self):
         root = Canvas(width=300, height=60, background=theme.color("background"))
-        text = TextBlock("主页", font="regular16", color=theme.color("on_surface"))
+        text = TextBlock("主页", font="regular16", color=theme.color("on-background"))
         root.place(text, 10, 10)
         host, renderer = self.make_host(root, 300, 60)
         host.flush(1)
@@ -311,7 +311,7 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_binding_changes_property_lazily_and_detach_stops_invalidation(self):
         root = Canvas(width=200, height=60, background=theme.color("background"))
-        text = TextBlock("主菜单", font="regular16", color=theme.color("on_surface"))
+        text = TextBlock("主菜单", font="regular16", color=theme.color("on-background"))
         root.place(text, 4, 4)
         host, renderer = self.make_host(root, 200, 60)
         host.flush(1)
@@ -349,15 +349,15 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_disjoint_regions_upload_separately_then_large_area_falls_back_full(self):
         root = Canvas(width=320, height=240, background=theme.color("background"))
-        a = TextBlock("主页", font="regular16", color=theme.color("on_surface"))
-        b = TextBlock("设置", font="regular16", color=theme.color("on_surface"))
+        a = TextBlock("主页", font="regular16", color=theme.color("on-background"))
+        b = TextBlock("设置", font="regular16", color=theme.color("on-background"))
         root.place(a, 5, 5)
         root.place(b, 250, 180)
         host, renderer = self.make_host(root)
         host.flush(1)
         self.display.calls.clear()
         self.assertTrue(a.color.set(theme.color("primary")))
-        self.assertTrue(b.color.set(theme.color("outline")))
+        self.assertTrue(b.color.set(theme.color("outline-variant")))
         self.assertFalse(host.measure_pending)
         self.assertEqual(host.dirty.rects, (a.bounds, b.bounds))
         self.assertEqual((host.layout_count, host.render_count), (1, 1))
@@ -396,8 +396,8 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_invalidation_during_region_upload_is_preserved_for_next_flush(self):
         root = Canvas(width=200, height=80, background=theme.color("background"))
-        a = TextBlock("主页", font="regular16", color=theme.color("on_surface"))
-        b = TextBlock("设置", font="regular16", color=theme.color("on_surface"))
+        a = TextBlock("主页", font="regular16", color=theme.color("on-background"))
+        b = TextBlock("设置", font="regular16", color=theme.color("on-background"))
         root.place(a, 5, 5)
         root.place(b, 120, 40)
         host, renderer = self.make_host(root, 200, 80)
@@ -408,7 +408,7 @@ class RetainedHostTests(unittest.TestCase):
         def mutate_during_present(surface, x, y):
             if not fired:
                 fired.append((x, y))
-                b.color.value = theme.color("outline")
+                b.color.value = theme.color("outline-variant")
         self.display.on_region = mutate_during_present
         self.assertEqual(host.flush(2), 1)
         self.assertEqual(len(fired), 1)
@@ -429,7 +429,7 @@ class RetainedHostTests(unittest.TestCase):
         root = Canvas(width=300, height=60, background=theme.color("background"))
         host, renderer = self.make_host(root, 300, 60)
         host.flush(1)
-        text = TextBlock("主页", font="regular16", color=theme.color("on_surface"))
+        text = TextBlock("主页", font="regular16", color=theme.color("on-background"))
         self.assertIsNone(text.bounds)
         root.place(text, 5, 5)
         self.assertTrue(host.measure_pending)
@@ -443,7 +443,7 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_display_failure_keeps_dirty_region_queued_for_retry(self):
         root = Canvas(width=200, height=80, background=theme.color("background"))
-        text = TextBlock("主页", font="regular16", color=theme.color("on_surface"))
+        text = TextBlock("主页", font="regular16", color=theme.color("on-background"))
         root.place(text, 5, 5)
         host, renderer = self.make_host(root, 200, 80)
         host.flush(1)
@@ -472,7 +472,7 @@ class RetainedHostTests(unittest.TestCase):
 
     def test_dispose_removes_subscriptions_and_frame_handler_once(self):
         root = Canvas(width=120, height=40, background=theme.color("background"))
-        text = TextBlock("主页", font="regular14", color=theme.color("on_surface"))
+        text = TextBlock("主页", font="regular14", color=theme.color("on-background"))
         root.place(text, 3, 3)
         host, renderer = self.make_host(root, 120, 40)
         host.flush(1)

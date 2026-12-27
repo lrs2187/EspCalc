@@ -414,7 +414,7 @@ class RetainedLayoutTests(unittest.TestCase):
                     rows=(GridLength.star(),),
                     columns=(GridLength.star(), GridLength.star()))
         left = root.add(solid(None, None, 'primary'), column=0)
-        right = root.add(solid(None, None, 'status_bar'), column=1)
+        right = root.add(solid(None, None, 'surface-variant'), column=1)
         display = RecordingDisplay()
         host = RetainedHost(root, NativeRenderer(self.backend), display,
                             dispatcher=Dispatcher(clock=lambda: 0))

@@ -62,15 +62,15 @@ class NativeClipHostTests(unittest.TestCase):
         # A composite fixture exercises text masks, alpha icons, nearest-neighbour
         # scaled images, a focused button ring extending outside button bounds,
         # and a regular32 text run straddling the top-left frame edge.
-        composite = Canvas(width=96, height=56, background=theme.PRIMARY)
-        composite.place(TextBlock("ESP32-S3 Calc", font="regular32", color=theme.ON_PRIMARY), -8, -7)
+        composite = Canvas(width=96, height=56, background=theme.LIGHT_THEME.color('primary'))
+        composite.place(TextBlock("ESP32-S3 Calc", font="regular32", color=theme.LIGHT_THEME.color('on-primary')), -8, -7)
         composite.place(Button("Button", style="default", icon="right", glyph="arrow_right",
                               state="focused", width=170, height=28), 68, 31)
         composite.place(Image("logo", width=64, height=40), 55, 24)
-        composite.place(Icon("settings", color=theme.ON_SURFACE), -3, 31)
+        composite.place(Icon("settings", color=theme.LIGHT_THEME.color('on-background')), -3, 31)
         # All input primitives: focused and disabled rounded wells, glyph masks,
         # a stroke ring and a selected rounded chip with centred text.
-        controls = Canvas(width=228, height=100, background=theme.BACKGROUND)
+        controls = Canvas(width=228, height=100, background=theme.LIGHT_THEME.color('background'))
         controls.place(TextField("Text", label="测试", state="focused", icon="settings",
                                  width=190, height=28), 8, 6)
         controls.place(TextField("Locked", label="Label", state="disabled",

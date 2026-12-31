@@ -17,7 +17,8 @@ class EspCalcApp(Application):
     """Home -> menu -> editor/message stack using the retained services."""
 
     def __init__(self, keyboard, display, renderer=None, clock=None,
-                 time_text=CLOCK_FALLBACK, colon_visible=True, time_reader=None):
+                 time_text=CLOCK_FALLBACK, colon_visible=True, time_reader=None,
+                 settings=None):
         if keyboard is None:
             raise ValueError("keyboard must not be None")
         if display is None:
@@ -29,6 +30,7 @@ class EspCalcApp(Application):
         self.display = display
         self.renderer = renderer
         self.time_reader = time_reader
+        self.settings = settings
         self._time_text = time_text
         self._time_colon = colon_visible
         self.input_service = None
@@ -126,7 +128,8 @@ class EspCalcApp(Application):
             menu = MenuView(
                 input_service=self.input_service,
                 parent_page_name=self.home.title,
-                time_text=self._time_text, colon_visible=self._time_colon)
+                time_text=self._time_text, colon_visible=self._time_colon,
+                settings=self.settings)
             self.navigation.push(menu, initial_focus=menu.field)
             return True
         return False

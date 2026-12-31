@@ -32,9 +32,9 @@
 | 存储层次 | 存放内容 | 约定 |
 |----------|----------|------|
 | 内部 SRAM | 启动关键路径、中断/SPI/DMA 热路径、栈、小块热缓存 | 不放入体积大的冷资源；显示/SD 的 DMA 缓冲优先留内部 RAM |
-| Flash | MicroPython 内核、固件原生代码、启动/恢复及片内 VFS（当前 `/resources/` 与旧预烘） | 固件本体经烧录/OTA；VFS 可在运行态按文件更新，但空间受限。当前含裁剪字体、精简图标 TTF 与 T9，VFS 11.0625 MiB 中已用6.48828125 MiB |
+| Flash | MicroPython 内核、固件原生代码、启动/恢复及片内 VFS（当前 `/resources/`、设置回退 `/settings.json` 与旧预烘） | 固件本体经烧录/OTA；VFS 可在运行态按文件更新，但空间受限。当前含裁剪字体、精简图标 TTF 与 T9，VFS 11.0625 MiB 中已用6.48828125 MiB |
 | PSRAM | 程序加载器本体（动态模块/字节码、模块对象、运行状态）、可复用的工作内存、FATFS 缓存（目录项、FAT 表、扇区缓存等）、资源热数据 | 8MB 为各缓冲和运行时共享的总预算，不把某一项默认当成可以独占全部容量；容量划分待实测 |
-| SD 卡（FAT） | `/sd/apps/` 快应用，以及完整字体与旧 T9 后备等大资源 | 加文件即安装；只读资源按需读取并缓存。完整 Regular/Medium/Bold 三份都在 `/sd/fonts/`（各约10.7MB，逐份SHA与源相同），原 T9 在 `/sd/resources/t9/`；当前仍是后备而非默认读源，main 只会自动回退 SD Regular；片内预烘 `regular16.bin`（3755 个 GB2312 一级汉字，512,353 B）是 `regular16` 的快速表。 |
+| SD 卡（FAT） | `/sd/settings.json` 用户设置、`/sd/apps/` 快应用，以及完整字体与旧 T9 后备等大资源 | 加文件即安装；只读资源按需读取并缓存。完整 Regular/Medium/Bold 三份都在 `/sd/fonts/`（各约10.7MB，逐份SHA与源相同），原 T9 在 `/sd/resources/t9/`；当前仍是后备而非默认读源，main 只会自动回退 SD Regular；片内预烘 `regular16.bin`（3755 个 GB2312 一级汉字，512,353 B）是 `regular16` 的快速表。 |
 
 - **加载器驻留约定**：启动后让程序加载器的动态字节码/模块对象、运行状态和可回收工作内存驻留 PSRAM，退出应用时复用或释放大块缓冲，避免反复产生大碎片。
 - **FATFS 缓存约定**：“FATFS 放缓存”指把 FATFS 的目录项、FAT 表、扇区等缓存分配在 PSRAM，以减少重复的 SD 读操作；这不是把 FATFS 代码搬进 PSRAM。缓存大小待定，按内部 SRAM 余量、PSRAM 预算和实际命中率调整。
@@ -45,17 +45,21 @@
 
 ```text
 /sd/
+  settings.json         # 用户设置（优先读取/写入；可被外部直接修改）
   apps/
   fonts/                # 完整后备 Regular/Medium/Bold 三份（共32,213,328 B；main 回退只用 Regular）
   resources/
     icons/               # 旧 SD 目录约定；当前精简图标 TTF 在内部 VFS
     t9/                 # 当前仍是 SD 后备：原 zh.t9 / en.t9 / manifest.json
 # 片内 VFS（默认读源，v0.3.1 实测）
+/settings.json          # 设置回退（SD 读取/写入失败时使用）
 /resources/
   fonts/EspCalcSans-{Regular,Medium,Bold}.ttf + manifest.json
   icons/FluentSystemIcons-Regular.ttf
   t9/{zh.t9,en.t9,manifest.json}
 ```
+
+**设置存储（2026-12-31）**：[src/settings.py](../../src/settings.py) 的 `SettingsStore` 实现用户设置持久化：JSON 固定为 `{"version": 1, "data": {...}}`，顶层键名是 `version`（不缩写），不设 `rev`；每次 `load()` 现读 SD，再回退片内，再回退默认值并合并，因此 SD 被外部直接修改后立即生效。`save(data)` 先写 SD，失败才写片内；每处先写同目录 `.tmp` 并回读校验 `version` 与完整内容，再替换正式文件；残留合法 `.tmp` 而正式文件缺失/损坏时，下次读取从 `.tmp` 恢复，读取不会改写或删除损坏文件。当前只接入主菜单测试输入框（`menu_field_value`），尚无设置页面，其它设置项未持久化。
 
 **当前 T9 中文词库与模糊匹配（2026-12-20 §7.14）**：仓库 [resources/t9](../../resources/t9/) 下 `zh.t9`、`en.t9`、`manifest.json` 与归属/许可文件，由 `tools/build_t9_lexicons.py` 生成。§7.14 `zh.t9` 扩至 **40,059 条、1,711,088 B**（旧 jieba 30,000 逐项同序保留，追加 wordfreq 高频词与筛重口语；仍非完整词表），`en.t9` 未变，manifest 6,488 B；默认从片内 `/resources/t9/` 读，`T9Lexicon.all_entries` 等全量底层查询供 [T9FuzzySearch](../../src/core/t9_fuzzy.py) 使用：只接收手选字母，精确拼音频序→前缀补全（≥2字母）→一位插/删/替（≥3字母），每层去重、按最终 renderable 过滤、最多 20 条。它接入 `PinyinComposer`/`InputMethodApp`；`huanying`与漏 g `huanyin` 欢迎首选，无换位/语义/学习。详见[输入设计](input.md#当前实现与决定2026-12-20)与 [t9-fuzzy.md](t9-fuzzy.md)。
 

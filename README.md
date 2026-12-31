@@ -106,7 +106,7 @@ python tests/test_firefly_app_host.py -v
 python tests/test_firefly_native_clip_host.py -v
 ```
 
-全部 24 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
+全部 28 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
 
 ```powershell
 $suites = @(
@@ -114,10 +114,12 @@ $suites = @(
   "test_firefly_scroll_host", "test_firefly_input_navigation_host", "test_firefly_editor_host",
   "test_firefly_app_host", "test_firefly_device_host", "test_firefly_binding_host",
   "test_firefly_layout_host", "test_firefly_stackpanel_host", "test_firefly_exe_host",
-  "test_theme_host", "test_status_bar_clock_host",
+  "test_firefly_controls_host", "test_theme_host", "test_theme_schema_host",
+  "test_status_bar_clock_host",
   "test_keyboard_host", "test_keyboard_input_host", "test_flash_resource_defaults",
   "test_font_runtime", "test_prebaked_font", "test_t9_lexicon", "test_t9_fuzzy",
-  "test_t9_input_host", "test_native_ttf", "test_rtc_decoder"
+  "test_t9_input_host", "test_t9_async_host", "test_native_ttf", "test_rtc_decoder",
+  "test_settings_host"
 )
 $failed = @()
 foreach ($suite in $suites) {

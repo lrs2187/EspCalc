@@ -18,6 +18,7 @@ from views import CLOCK_FALLBACK, MIN_VISIBLE_MS
 from firefly.core.font import (install_ttf_fonts, install_prebaked_fonts,
                              TTF_DIR as FLASH_TTF_DIR, SD_TTF_DIR, PREBAKED_PATH)
 from startup import DeviceShell, IdleKeyboard
+from settings import SettingsStore
 from firefly.platform.st7789 import DisplayST7789
 from firefly.platform.espcalc import EspCalcKeyboard
 
@@ -152,13 +153,15 @@ def run(live=True):
 
     shell = None
     t9_warm = None
+    settings = SettingsStore()
     try:
         # The panel adapter is only a thin IDisplay port; the retained shell
         # owns Splash, the app stack and the long-lived event loop.
         shell = DeviceShell(
             DisplayST7789(display), _open_keyboard if live else _idle_keyboard,
             _read_time, initial_time=CLOCK_FALLBACK, initial_colon=True,
-            renderer=None, clock=_now, now_ms=_now, backlight=display.set_backlight)
+            renderer=None, clock=_now, now_ms=_now, backlight=display.set_backlight,
+            settings=settings)
         shell.show_splash()
         splash_render_ms = shell.timings['splash_render_ms']
         print('SPLASH_RENDERED ms=%d' % splash_render_ms)

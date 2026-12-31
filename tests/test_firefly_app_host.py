@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Host integration tests for the retained EspCalc application and page composition."""
 import hashlib
+import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,7 @@ from views.message_box import MessageBoxView  # noqa: E402
 from app import EspCalcApp
 from firefly.input_method.session import InputMethodSession as EditorSession
 from firefly.native import NativeRenderer
+from settings import MENU_FIELD_KEY, SettingsStore
 
 class ScriptedKeyboard:
     def __init__(self):
@@ -170,10 +173,11 @@ class AppHostTests(unittest.TestCase):
             self.app.dispose()
             self.app.stop()
 
-    def make(self, time_reader=None):
+    def make(self, time_reader=None, settings=None):
         self.app = EspCalcApp(self.keyboard, self.display,
             renderer=NativeRenderer(self.backend), clock=lambda: 0,
-            time_text='19:42', colon_visible=True, time_reader=time_reader)
+            time_text='19:42', colon_visible=True, time_reader=time_reader,
+            settings=settings)
         self.app.start()
         return self.app
 
@@ -606,6 +610,63 @@ class AppHostTests(unittest.TestCase):
         self.assertEqual(self.frame(), reference_home_frame('19:45', colon=False, down=True))
         self.assertEqual(self.keyboard.times[-4:], [1600, 1700, 1800, 1900])
         self.assertGreater(len(self.display.calls), initial_calls + 4)
+
+    def test_menu_field_persists_through_settings_store(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        sd = root / 'sd' / 'settings.json'
+        flash = root / 'flash' / 'settings.json'
+        sd.parent.mkdir()
+        flash.parent.mkdir()
+
+        def make_store():
+            return SettingsStore(sd_path=str(sd), flash_path=str(flash))
+
+        app = self.make(settings=make_store())
+        app.pump(1000)
+        self.press(KeyKind.DOWN, 1001)
+        self.press(KeyKind.OK, 1002)
+        menu = app.navigation.current
+        self.assertIsInstance(menu, MenuView)
+        self.assertEqual((menu.field_value, menu.settings_source), ('Text', 'default'))
+        self.assertFalse(sd.exists())
+        self.press(KeyKind.OK, 1003)
+        self.assertIsInstance(app.navigation.current, InputMethodView)
+        self.press(KeyKind.DIGIT_2, 1100)
+        self.press(KeyKind.OK, 1200)
+        self.assertIsInstance(app.navigation.current, MessageBoxView)
+        self.press(KeyKind.OK, 1300)
+        self.assertIs(app.navigation.current, menu)
+        self.assertEqual(menu.field_value, 'Text2')
+        self.assertEqual(menu.save_result, ('sd', None))
+        self.assertEqual(json.loads(sd.read_text()),
+            {'version': 1, 'data': {MENU_FIELD_KEY: 'Text2'}})
+        self.assertFalse(flash.exists())
+        self.assertEqual(self.frame(), reference_menu_frame(field_value='Text2'))
+        # Pop the menu and enter it again: the new page reads the stored value.
+        self.press(KeyKind.BACK, 1400)
+        self.assertIs(app.navigation.current, app.home)
+        self.press(KeyKind.OK, 1500)
+        reopened = app.navigation.current
+        self.assertIsInstance(reopened, MenuView)
+        self.assertIsNot(reopened, menu)
+        self.assertEqual((reopened.field_value, reopened.settings_source),
+                         ('Text2', 'sd'))
+        self.assertEqual(self.frame(), reference_menu_frame(field_value='Text2'))
+        # A fresh app with a fresh store is the reboot path.
+        self.app.dispose()
+        self.app.stop()
+        self.app = None
+        app = self.make(settings=make_store())
+        app.pump(2000)
+        self.press(KeyKind.DOWN, 2001)
+        self.press(KeyKind.OK, 2002)
+        rebooted = app.navigation.current
+        self.assertIsInstance(rebooted, MenuView)
+        self.assertEqual((rebooted.field_value, rebooted.settings_source),
+                         ('Text2', 'sd'))
+        self.assertEqual(self.frame(), reference_menu_frame(field_value='Text2'))
 
 
 if __name__ == '__main__':

@@ -58,14 +58,15 @@ class DeviceShell:
     __slots__ = (
         "display", "keyboard_factory", "time_reader", "renderer", "clock",
         "now_ms", "sleep_ms", "backlight", "initial_time", "initial_colon",
-        "splash_min_visible_ms", "timings", "app", "_splash_view",
+        "splash_min_visible_ms", "settings", "timings", "app", "_splash_view",
         "_splash_host", "_visible_start", "_held", "_disposed",
     )
 
     def __init__(self, display, keyboard_factory, time_reader,
                  initial_time=CLOCK_FALLBACK, initial_colon=True,
                  renderer=None, clock=None, now_ms=None, sleep_ms=None,
-                 backlight=None, splash_min_visible_ms=MIN_VISIBLE_MS):
+                 backlight=None, splash_min_visible_ms=MIN_VISIBLE_MS,
+                 settings=None):
         if display is None:
             raise ValueError("display must not be None")
         if not callable(keyboard_factory):
@@ -87,6 +88,7 @@ class DeviceShell:
         self.initial_time = initial_time
         self.initial_colon = initial_colon
         self.splash_min_visible_ms = splash_min_visible_ms
+        self.settings = settings
         self.timings = {}
         self.app = None
         self._splash_view = None
@@ -148,7 +150,8 @@ class DeviceShell:
         app = EspCalcApp(keyboard, self.display, renderer=self.renderer,
                          clock=self.clock, time_text=self.initial_time,
                          colon_visible=self.initial_colon,
-                         time_reader=self.time_reader)
+                         time_reader=self.time_reader,
+                         settings=self.settings)
         try:
             app.start()
         except BaseException:

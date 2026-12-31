@@ -8,6 +8,7 @@ from .input_method import InputMethodView
 from .message_box import MessageBoxView
 from firefly import themes as _theme
 from .status_bar import CLOCK_FALLBACK, StatusBar
+from settings import MENU_FIELD_KEY
 
 MENU_PAGE_NAME = "主菜单"
 MENU_FIELD_LABEL = "Label"
@@ -28,6 +29,7 @@ class MenuView(ContentView):
         "field_value", "field_label",
         "message_label", "message_result", "_dialog",
         "_input_service",
+        "_settings", "settings_source", "save_result",
     )
 
     def __init__(self, field_value=MENU_FIELD_VALUE,
@@ -36,7 +38,8 @@ class MenuView(ContentView):
                  input_service=None, parent_page_name="Parent",
                  time_text=CLOCK_FALLBACK, colon_visible=True,
                  checkbox_label=MENU_CHECKBOX_LABEL, checkbox_selected=False,
-                 switch_label=MENU_SWITCH_LABEL, switch_selected=False):
+                 switch_label=MENU_SWITCH_LABEL, switch_selected=False,
+                 settings=None):
         for value, name in ((field_value, "field_value"),
                             (field_label, "field_label"),
                             (message_label, "message_label"),
@@ -44,6 +47,18 @@ class MenuView(ContentView):
                             (switch_label, "switch_label")):
             if not isinstance(value, str):
                 raise TypeError("%s must be a string" % name)
+        if settings is not None and (not callable(getattr(settings, "load", None))
+                                     or not callable(getattr(settings, "save", None))):
+            raise TypeError("settings must provide load and save")
+        self._settings = settings
+        self.settings_source = None
+        self.save_result = None
+        if settings is not None:
+            stored = settings.load()
+            self.settings_source = getattr(settings, "source", None)
+            saved = stored.get(MENU_FIELD_KEY) if isinstance(stored, dict) else None
+            if isinstance(saved, str):
+                field_value = saved
         self.field_value = field_value
         self.field_label = field_label
         self.message_label = message_label
@@ -90,6 +105,18 @@ class MenuView(ContentView):
     def _commit_field(self, value):
         self.field_value = value
         self.field.value.set(value)
+        settings = self._settings
+        if settings is None:
+            return
+        data = dict(settings.load())
+        data[MENU_FIELD_KEY] = value
+        source, error = settings.save(data)
+        self.save_result = (source, error)
+        if source is not None:
+            self.settings_source = source
+            print("SETTINGS_SAVED source=%s key=%s" % (source, MENU_FIELD_KEY))
+        else:
+            print("SETTINGS_SAVE_FAILED key=%s error=%s" % (MENU_FIELD_KEY, error))
 
     def _show_message(self, now_ms):
         navigator = self.navigator
@@ -133,6 +160,7 @@ class MenuView(ContentView):
             return
         self._dialog = None
         self._input_service = None
+        self._settings = None
         ContentView.dispose(self)
         self.status = None
         self.layout = None

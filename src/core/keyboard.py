@@ -22,15 +22,18 @@ SETTLE_US = 100
 # are not scanned.  Text roles follow the physical/front-panel columns: the
 # alpha groups are the firmware ALPHA legends (1=PQRS ... 9=DEF); digit 7 in
 # alpha is the language latch, not a letter.  0 stays a digit.
-KEY_ROLES = {3: "shift", 4: "alpha", 5: "up", 6: "right", 9: "back",
-             10: "ok", 11: "left", 12: "down", 8: "page_up", 14: "page_down",
+# 2026-12-31 legend rearrangement: the switch positions did not move, so Back
+# is KEY10 (bottom-row second key, legend 返回) and OK is KEY13 (bottom-row
+# fourth key, legend 确定).  KEY7 is now 设置 and KEY9 is now 菜单.
+KEY_ROLES = {3: "shift", 4: "alpha", 5: "up", 6: "right", 10: "back",
+             11: "left", 12: "down", 13: "ok", 8: "page_up", 14: "page_down",
              33: "digit7", 34: "digit8", 35: "digit9", 36: "del", 37: "ac",
              38: "digit4", 39: "digit5", 40: "digit6",
              43: "digit1", 44: "digit2", 45: "digit3", 48: "digit0", 52: "exe"}
 # Shell logical keys have the same names.  Runtime consumes arrows/OK/EXE;
 # InputMethodApp also consumes Shift/Alpha/digits/DEL/AC and treats KEY8 /
-# KEY14 as page_up / page_down.  Unlisted physical keys (operators, menu,
-# settings, dot/Z, etc.) are intentionally reported with role None instead of
+# KEY14 as page_up / page_down.  Unlisted physical keys (operators, KEY7=设置,
+# KEY9=菜单, dot/Z, etc.) are intentionally reported with role None instead of
 # guessing a meaning.
 HOME_LOGICAL_KEYS = {role: role for role in KEY_ROLES.values()}
 

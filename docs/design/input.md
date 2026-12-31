@@ -4,9 +4,11 @@
 >
 > [软件架构与快应用约定](README.md) · [硬件引脚与接线](../hardware/pinout.md) · [键盘实测与 KEY 位号表](../testing/keyboard.md) · [实施顺序与待定](roadmap.md) · [文档索引](../README.md)
 
+> **2026-12-31 键帽重排（当前生效）**：开关未动，系统键帽改为上排 `SHIFT KEY3` / `ALPHA KEY4` / `Up KEY5` / `设置 KEY7` / `PageUp KEY8`、行间 `Left KEY11` / `Right KEY6`、下排 `菜单 KEY9` / `返回 KEY10` / `Down KEY12` / `确定 KEY13` / `PageDown KEY14`；固件 Back 由 `KEY9` 移到 `KEY10`，OK 由 `KEY10` 移到 `KEY13`，设置 `KEY7` 与菜单 `KEY9` 仍未绑定。下文 2026-12-20 及更早的 `KEY9` 返回 / `KEY10` 确定与“顶部菜单 KEY7”是旧键帽表述；主键盘数字 7 始终指物理 `KEY33`，不受影响。工作区代码与文档已同步，并于 2026-12-31 重新部署到实板；复位后的 raw REPL 与启动日志均确认新映射生效。
+
 ## 当前实现与决定（2026-12-20）
 
-- **ALPHA 模式 + 主键盘数字 7 切换输入语言（§7.14 已接入，默认带保守模糊召回）**：仅在 ALPHA 模式下，按主键盘的**数字 7** 在中文模式与英文模式之间切换；Shift 不因此改变。该键是物理 `KEY33`（`ROW_5 / COL_0`，Figma `#3:175`，主面标 `7`），不是顶部菜单 `KEY7`，也不是字母组的索引数字。`TextKeyboard.press('digit7')` 清 pending、切 `language` 并消耗按键；状态栏英文显示 `英`、中文显示 `中`（仅 Alpha 激活时显示）。语言切换会取消当前手动拼音 composition。中文模式下 1–6/8/9 先手选拼音字母，由 `InputMethodApp` 交给 `PinyinComposer`，所选字母交 `PinyinComposer`：默认精确优先，随后前缀补全和一位拼写近邻（最多20条可绘）；英文模式直接编辑拉丁文本。
+- **ALPHA 模式 + 主键盘数字 7 切换输入语言（§7.14 已接入，默认带保守模糊召回）**：仅在 ALPHA 模式下，按主键盘的**数字 7** 在中文模式与英文模式之间切换；Shift 不因此改变。该键是物理 `KEY33`（`ROW_5 / COL_0`，Figma `#3:175`，主面标 `7`），不是顶部系统键 `KEY7`（当前面标为设置），也不是字母组的索引数字。`TextKeyboard.press('digit7')` 清 pending、切 `language` 并消耗按键；状态栏英文显示 `英`、中文显示 `中`（仅 Alpha 激活时显示）。语言切换会取消当前手动拼音 composition。中文模式下 1–6/8/9 先手选拼音字母，由 `InputMethodApp` 交给 `PinyinComposer`，所选字母交 `PinyinComposer`：默认精确优先，随后前缀补全和一位拼写近邻（最多20条可绘）；英文模式直接编辑拉丁文本。
 - **已实现的词库与查询层。** `resources/t9/zh.t9`、`en.t9`、`manifest.json` 是可直接读取的紧凑小端资产，生成器为 [`tools/build_t9_lexicons.py`](../../tools/build_t9_lexicons.py)，运行入口为 [`src/core/t9.py`](../../src/core/t9.py)，`figma_alpha_digit7_toggle` 码表按 Figma 当前 ALPHA 字母组构建（数字 7 留作语言切换，不参与词码）。中文全拼 30,000 词（含首字母索引）、英文 20,000 词；`T9Lexicon.all_entries(digits)` 返回全部频序 posting（不受 `search_entries` 的 100 条上限影响），供手选拼音全匹配；数字 0 仍直出，不实现稿件底行 `0/.` 的 X/Y/Z。中文完整拼音由手选字母拼写；英文词表目前只保留给查询原型/回归，并不作预测输入，默认英文是多击直出字母。没有联想、自定义词频或复杂词组切分。
 - **位置与实测（当前 Flash 默认）。** 词库三件保存在片上 VFS **`/resources/t9/`**，由 `tools/deploy_flash_assets.py` 写入并逐文件整文件 SHA-256 回读；原 SD `/sd/resources/t9/` 三件保留，`default_resource_dir()`/`load_lexicon(base_dir=None)` 优先 Flash，缺 `zh.t9` 才选 SD。`tools/deploy_ui.py` 不含词库，词库也不是烧进固件镜像的数据。打开时读索引/偏移，首次用到键和词条才按需读取并进 LRU。当前实板三本打开 zh.full/en.full/zh.initial 约1.367/1.429/0.779 s，冷查询约6.76/4.47/7.03 ms，7次热中位0.934/0.555/0.403 ms；仍不是零等待或整字典预载。早期 SD 打开2.97/3.05/1.08s与热中位0.847/0.575/0.439ms属历史，不能保证 Flash 热查询更快。完整实测见 [Flash迁移报告](../testing/firefly-v0.3.1-flash-assets.md)。
 
@@ -64,7 +66,7 @@
 | 文本输入模式 | T9 拼音中文/英文/符号输入；用于备注、变量名、程序文本、SD 卡文件名等 |
 | 菜单/设置模式 | 亮度、时间、WiFi/BLE、SD 卡、输入法切换、关机等系统设置 |
 
-**输入语言切换（§7.14 沿用）**：在 ALPHA 模式下，主键盘数字 `7`（`KEY33`）切换中/英文语言模式；顶部菜单 `KEY7` 不承担这个切换。`TextKeyboard.press('digit7')` 生效：清 pending、切 language/状态指示并消耗按键，不插入字符、不清 Shift/Alpha、不提交或关闭编辑器；若仍有手动拼音 composition，则由 InputMethod 清组字。中文组内多击与英文一致（500 ms 回绕）但只生成拼音字母，不作智能数字码混词；`PinyinComposer` 默认从真实 `zh.t9` 给出精确→前缀→一位近邻候选（≤20可绘），OK/EXE有候选均上屏，无候选EXE换行，KEY8/14整页携光标；Ln显示绝对视觉行，草稿128行。DEL组字时删末字母，Back先清组字。
+**输入语言切换（§7.14 沿用）**：在 ALPHA 模式下，主键盘数字 `7`（`KEY33`）切换中/英文语言模式；顶部系统键 `KEY7`（当前面标为设置）不承担这个切换。`TextKeyboard.press('digit7')` 生效：清 pending、切 language/状态指示并消耗按键，不插入字符、不清 Shift/Alpha、不提交或关闭编辑器；若仍有手动拼音 composition，则由 InputMethod 清组字。中文组内多击与英文一致（500 ms 回绕）但只生成拼音字母，不作智能数字码混词；`PinyinComposer` 默认从真实 `zh.t9` 给出精确→前缀→一位近邻候选（≤20可绘），OK/EXE有候选均上屏，无候选EXE换行，KEY8/14整页携光标；Ln显示绝对视觉行，草稿128行。DEL组字时删末字母，Back先清组字。
 
 ## 5. T9 拼音输入法
 
@@ -85,7 +87,7 @@
 | 1 | 标点/分词 |
 | 0 | 空格/候选切换 |
 
-> **当前采用的词库码表（2026-12-20）**：实物键面稿的 ALPHA 字母组是 `1→PQRS、2→TUV、3→WXYZ、4→GHI、5→JKL、6→MNO、8→ABC、9→DEF`，并给 `0`、`.` 及一个无主标键标了 ALPHA `X/Y/Z`；数字 `7` 的 ALPHA 槽在该 Figma 稿中仍为空白。用户已决定在 **ALPHA 模式以数字 7 切换中英文**，因此资产采用上述 Figma 字母组，`7` 不编码任何 T9 字母。`src/core/t9.py` 对 `7` 或无对应码位抛出 `ValueError`；顶部菜单 `KEY7` 与此无关。`input.md` 的旧标准表仅留作比较，生成器保留 `standard_t9` 作为明确标注的对照选项，默认和已入库资产只用 `figma_alpha_digit7_toggle`。数值 `1` 仍只是字母组 `PQRS`，没有在词库原型中自动成为标点/分词键。
+> **当前采用的词库码表（2026-12-20）**：实物键面稿的 ALPHA 字母组是 `1→PQRS、2→TUV、3→WXYZ、4→GHI、5→JKL、6→MNO、8→ABC、9→DEF`，并给 `0`、`.` 及一个无主标键标了 ALPHA `X/Y/Z`；数字 `7` 的 ALPHA 槽在该 Figma 稿中仍为空白。用户已决定在 **ALPHA 模式以数字 7 切换中英文**，因此资产采用上述 Figma 字母组，`7` 不编码任何 T9 字母。`src/core/t9.py` 对 `7` 或无对应码位抛出 `ValueError`；顶部系统键 `KEY7`（当前面标为设置）与此无关。`input.md` 的旧标准表仅留作比较，生成器保留 `standard_t9` 作为明确标注的对照选项，默认和已入库资产只用 `figma_alpha_digit7_toggle`。数值 `1` 仍只是字母组 `PQRS`，没有在词库原型中自动成为标点/分词键。
 
 - 方向键、翻页键：候选翻页；长条翻页键分别上一页/下一页。
 - 确定：候选上屏。
@@ -114,7 +116,7 @@
 
 ### 5.4 中英文与符号切换
 
-- **中英输入语言模式切换（§7.14 仍沿用）**：仅在 ALPHA 模式下，主键盘数字 `7`（`KEY33`，Figma `#3:175`）切换中/英文；不是系统菜单 `KEY7`，不是有候选词义的 T9 码位。`TextKeyboard` 切 language 并驱动状态栏中/英图标，`InputMethodApp` 按语言路由：中文选中的多击字母进入 `PinyinComposer`，默认精确→前缀→一位近邻召回，最多20条可绘，OK/EXE有候选上屏、无候选EXE换行，英文直接插入拉丁字母；语言切换取消组字。
+- **中英输入语言模式切换（§7.14 仍沿用）**：仅在 ALPHA 模式下，主键盘数字 `7`（`KEY33`，Figma `#3:175`）切换中/英文；不是顶部系统键 `KEY7`（当前面标为设置），不是有候选词义的 T9 码位。`TextKeyboard` 切 language 并驱动状态栏中/英图标，`InputMethodApp` 按语言路由：中文选中的多击字母进入 `PinyinComposer`，默认精确→前缀→一位近邻召回，最多20条可绘，OK/EXE有候选上屏、无候选EXE换行，英文直接插入拉丁字母；语言切换取消组字。
 - 中文：T9 拼音候选模式。
 - 英文：原基线提出同键位多字母循环或软键盘选择；当前 `en.t9` 仅为数字码词表查询资产，不参与预测或默认英文编辑。§7.14 `TextKeyboard` 的英文与中文一样是 Figma ALPHA 数字多击手选具体字母（9→d/e/f/d、同键 ≤500 ms 回绕、Shift 大写），英文直接插入草稿；中文则由 `PinyinComposer` 按所选字母默认分层召回 `zh.t9` 候选（精确→前缀→一位近邻、≤20可绘），OK或EXE有候选上屏。词库扩至40,059条但不完整；KEY8/14整页滚动，Ln为视觉行。没有智能 T9 数字码混词、英文预测或联想学习。
 - 符号：数字键进入标点页，加翻页选择常用标点；`1` 的分词/标点功能和候选栏状态要有一张明确的状态转换表。

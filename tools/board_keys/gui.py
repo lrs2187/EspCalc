@@ -863,8 +863,8 @@ class BoardKeysApp(QWidget):
     def tile_accessible_name(self, tile: layout.Tile) -> str:
         legend = tile.primary or tile.caption
         if legend is None or _cjk(legend):
-            captions = {"KEY7": "菜单", "KEY8": "上一页", "KEY9": "返回", "KEY10": "确定",
-                        "KEY13": "设置", "KEY14": "下一页"}
+            captions = {"KEY7": "设置", "KEY8": "上一页", "KEY9": "菜单", "KEY10": "返回",
+                        "KEY13": "确定", "KEY14": "下一页"}
             legend = captions.get(tile.key_name, legend or "空白键")
         role = self._role_by_key.get(tile.key)
         if role:

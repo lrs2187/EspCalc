@@ -18,10 +18,10 @@ class BridgeStateTests(unittest.TestCase):
         return self.state.handle_line(line)
 
     def test_keymap_is_copied_not_aliased(self):
-        source = {"ok": [10, 7]}
+        source = {"ok": [13, 10]}
         state = BridgeState(source)
         source["ok"][0] = 999
-        self.assertEqual(state.keymap["ok"], (10, 7))
+        self.assertEqual(state.keymap["ok"], (13, 10))
 
     def test_down_ack_event_and_up_ack_event(self):
         r = self.send("D 5 digit1")
@@ -68,7 +68,7 @@ class BridgeStateTests(unittest.TestCase):
         self.send("D 1 ok")
         r = self.send("D 2 ok")
         self.assertEqual(r["events"], [])
-        self.assertEqual(r["replies"], ["KG_ACK seq=2 op=down ok=0 role=ok key=KEY10 cell=7 reason=already-held held=ok"])
+        self.assertEqual(r["replies"], ["KG_ACK seq=2 op=down ok=0 role=ok key=KEY13 cell=10 reason=already-held held=ok"])
         self.assertEqual(self.state.held, "ok")
 
     def test_up_wrong_role_is_rejected_and_keeps_held(self):
@@ -84,7 +84,7 @@ class BridgeStateTests(unittest.TestCase):
     def test_up_when_idle_reports_none(self):
         r = self.send("U 1 ok")
         self.assertEqual(r["events"], [])
-        self.assertEqual(r["replies"], ["KG_ACK seq=1 op=up ok=0 role=ok key=KEY10 cell=7 reason=not-held held=none"])
+        self.assertEqual(r["replies"], ["KG_ACK seq=1 op=up ok=0 role=ok key=KEY13 cell=10 reason=not-held held=none"])
         self.assertEqual(self.state.held, None)
 
     def test_release_all_idle_and_held(self):
@@ -95,7 +95,7 @@ class BridgeStateTests(unittest.TestCase):
 
         self.send("D 2 back")
         r = self.send("R 3")
-        self.assertEqual(r["events"], [("up", 6, 9, "back")])
+        self.assertEqual(r["events"], [("up", 7, 10, "back")])
         ack = p.parse_ack(r["replies"][0])
         self.assertTrue(ack.ok)
         self.assertEqual((ack.seq, ack.op, ack.released, ack.held), (3, "release", "back", "none"))
@@ -237,9 +237,9 @@ class BridgePhysicalTests(unittest.TestCase):
         self.send("K 1 down KEY7")
         r = self.send("D 2 ok")
         self.assertEqual(r["events"], [])
-        self.assertEqual(r["replies"], ["KG_ACK seq=2 op=down ok=0 role=ok key=KEY10 cell=7 reason=busy held=KEY7"])
+        self.assertEqual(r["replies"], ["KG_ACK seq=2 op=down ok=0 role=ok key=KEY13 cell=10 reason=busy held=KEY7"])
         r = self.send("U 3 ok")
-        self.assertEqual(r["replies"], ["KG_ACK seq=3 op=up ok=0 role=ok key=KEY10 cell=7 reason=not-held held=KEY7"])
+        self.assertEqual(r["replies"], ["KG_ACK seq=3 op=up ok=0 role=ok key=KEY13 cell=10 reason=not-held held=KEY7"])
         self.assertEqual(self.state.held, "KEY7")
         self.assertEqual(self.send("K 4 up KEY7")["events"], [("up", 4, 7, None)])
 

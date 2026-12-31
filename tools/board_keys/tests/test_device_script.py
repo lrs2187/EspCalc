@@ -23,7 +23,7 @@ class DeviceScriptTests(unittest.TestCase):
     def test_payload_is_ascii_and_matches_script(self):
         self.assertTrue(self.text.isascii())
         self.assertEqual(self.payload, self.text.encode("ascii"))
-        self.assertEqual(len(self.payload), 19748)
+        self.assertEqual(len(self.payload), 19747)
         self.assertLess(len(self.payload), 32 * 1024)
 
     def test_payload_contains_both_sources_verbatim(self):

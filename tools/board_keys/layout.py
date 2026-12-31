@@ -70,7 +70,7 @@ def _build_tiles() -> tuple[Tile, ...]:
         Tile(3, 68, 40, 64, 48, icon="shift", caption="SHIFT"),
         Tile(4, 163, 40, 64, 48, icon="alpha", caption="ALPHA"),
         Tile(5, 305, 40, 64, 48, icon="up"),
-        Tile(7, 447, 40, 64, 48, icon="menu", caption="菜单"),
+        Tile(7, 447, 40, 64, 48, icon="gear", caption="设置"),
         # Tall right-hand pill: page-up (KEY8) on top, page-down (KEY14) below.
         Tile(8, 542, 40, 64, 80, radius=16, icon="double_up", pill="top"),
         Tile(14, 542, 120, 64, 80, radius=16, icon="double_down", pill="bottom"),
@@ -82,10 +82,10 @@ def _build_tiles() -> tuple[Tile, ...]:
     ]
     # Second system row.
     tiles += [
-        Tile(9, 68, 151, 64, 48, icon="back", caption="返回"),
-        Tile(10, 163, 151, 64, 48, icon="ok", caption="确定"),
+        Tile(9, 68, 151, 64, 48, icon="menu", caption="菜单"),
+        Tile(10, 163, 151, 64, 48, icon="back", caption="返回"),
         Tile(12, 305, 151, 64, 48, icon="down"),
-        Tile(13, 447, 151, 64, 48, icon="gear", caption="设置"),
+        Tile(13, 447, 151, 64, 48, icon="ok", caption="确定"),
     ]
     # Three rows of six symbol keys with no printed legend.
     for row in range(3):

@@ -63,15 +63,15 @@ class GeometryTests(unittest.TestCase):
     def test_system_captions_match_reference(self):
         self.assertEqual(layout.TILES_BY_KEY[3].caption, "SHIFT")
         self.assertEqual(layout.TILES_BY_KEY[4].caption, "ALPHA")
-        self.assertEqual(layout.TILES_BY_KEY[7].caption, "菜单")
-        self.assertEqual(layout.TILES_BY_KEY[9].caption, "返回")
-        self.assertEqual(layout.TILES_BY_KEY[10].caption, "确定")
-        self.assertEqual(layout.TILES_BY_KEY[13].caption, "设置")
+        self.assertEqual(layout.TILES_BY_KEY[7].caption, "设置")
+        self.assertEqual(layout.TILES_BY_KEY[9].caption, "菜单")
+        self.assertEqual(layout.TILES_BY_KEY[10].caption, "返回")
+        self.assertEqual(layout.TILES_BY_KEY[13].caption, "确定")
         for key in (5, 6, 11, 12, 8, 14):
             self.assertIsNone(layout.TILES_BY_KEY[key].caption)
         self.assertEqual(layout.TILES_BY_KEY[3].icon, "shift")
         self.assertEqual(layout.TILES_BY_KEY[4].icon, "alpha")
-        for key, icon in ((9, "back"), (10, "ok"), (7, "menu"), (13, "gear"), (8, "double_up"), (14, "double_down"),
+        for key, icon in ((9, "menu"), (10, "back"), (7, "gear"), (13, "ok"), (8, "double_up"), (14, "double_down"),
                           (5, "up"), (6, "right"), (11, "left"), (12, "down")):
             self.assertEqual(layout.TILES_BY_KEY[key].icon, icon)
 
@@ -106,7 +106,7 @@ class CatalogBindingTests(unittest.TestCase):
             self.assertTrue(tile.caption or tile.primary or tile.icon, "KEY%d has no visible legend" % spec.key)
         self.assertEqual(len(layout.TILES) - len(enabled), 27)
         self.assertEqual({tile.key for tile in enabled}, {
-            3, 4, 5, 6, 8, 9, 10, 11, 12, 14,
+            3, 4, 5, 6, 8, 10, 11, 12, 13, 14,
             33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 48, 52,
         })
 

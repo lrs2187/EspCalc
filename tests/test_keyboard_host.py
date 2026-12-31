@@ -52,7 +52,7 @@ class MatrixMappingTests(unittest.TestCase):
     def test_only_documented_navigation_roles_are_assigned(self):
         self.assertEqual(keyboard.KEY_ROLES, {
             3: "shift", 4: "alpha", 5: "up", 6: "right", 8: "page_up",
-            9: "back", 10: "ok", 11: "left", 12: "down", 14: "page_down",
+            10: "back", 11: "left", 12: "down", 13: "ok", 14: "page_down",
             33: "digit7", 34: "digit8", 35: "digit9",
             36: "del", 37: "ac", 38: "digit4", 39: "digit5", 40: "digit6",
             43: "digit1", 44: "digit2", 45: "digit3", 48: "digit0", 52: "exe",

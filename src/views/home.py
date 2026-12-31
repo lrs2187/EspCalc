@@ -1,7 +1,8 @@
-"""Retained Home page; it composes and owns its status bar."""
+"""Retained Home page; it composes its status bar and opens its child pages."""
 from firefly.controls.basic import Button, TextBlock
 from firefly.controls import ContentView, StackPanel
 from .status_bar import CLOCK_FALLBACK, StatusBar
+from .menu import MenuView
 
 WELCOME = "欢迎使用 ESP32-S3 Calc!"
 # label, leading glyph, Figma style and the action handled by this view.
@@ -34,13 +35,17 @@ def _button_action(view, action_name):
 
 
 class HomeView(ContentView):
-    """Retained Home tree; a FocusManager makes its buttons interactive."""
-    __slots__ = ("status", "action_handler", "layout", "body", "buttons")
+    """Retained Home tree; it pushes its own child pages via the navigator."""
+    __slots__ = ("status", "action_handler", "layout", "body", "buttons",
+                 "_input_service", "_settings")
 
-    def __init__(self, time_text, colon_visible=True, on_action=None):
+    def __init__(self, time_text, colon_visible=True, on_action=None,
+                 input_service=None, settings=None):
         from firefly import themes as _theme
         if on_action is not None and not callable(on_action):
             raise TypeError("on_action must be callable or None")
+        self._input_service = input_service
+        self._settings = settings
         ContentView.__init__(self, '主页')
         self.layout = self.add(StackPanel(spacing=8))
         self.status = self.layout.add(StatusBar(
@@ -71,10 +76,30 @@ class HomeView(ContentView):
         self.action_handler = handler
 
     def handle_action(self, action_name, now_ms):
+        opened = False
+        if action_name == "menu":
+            opened = self._open_menu()
         handler = self.action_handler
-        if handler is None:
+        if handler is not None:
+            handler(action_name, now_ms)
+        return opened or handler is not None
+
+    def _open_menu(self):
+        navigator = self.navigator
+        if navigator is None:
             return False
-        handler(action_name, now_ms)
+        menu = MenuView(
+            input_service=self._input_service,
+            parent_page_name=self.title,
+            time_text=self.status.time_text,
+            colon_visible=self.status.colon_visible,
+            settings=self._settings)
+        try:
+            navigator.push(menu, initial_focus=menu.field)
+        except BaseException:
+            if menu.parent is None and not menu._disposed:
+                menu.dispose()
+            raise
         return True
 
     def dispose(self):
@@ -85,7 +110,11 @@ class HomeView(ContentView):
         self.layout = None
         self.body = None
         self.buttons = ()
+        self._input_service = None
+        self._settings = None
 
 
-def build_home(time_text, colon_visible=True, on_action=None):
-    return HomeView(time_text, colon_visible=colon_visible, on_action=on_action)
+def build_home(time_text, colon_visible=True, on_action=None,
+               input_service=None, settings=None):
+    return HomeView(time_text, colon_visible=colon_visible, on_action=on_action,
+                    input_service=input_service, settings=settings)

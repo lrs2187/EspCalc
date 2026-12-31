@@ -8,6 +8,8 @@
 
 ![Qt 默认系统界面按键台（中文界面、跟随系统原生主题、Figma Board 灰阶键盘；假串口/内存模拟板演示）](../../build/board-keys-work/screenshots/pyside-active.png)
 
+> **2026-12-31 系统键帽重排（当前生效）**：固件 `KEY_ROLES` 把 Back 改为 `KEY10`、OK 改为 `KEY13`；`KEY7`（设置）与 `KEY9`（菜单）仍未绑定。桌面按键台 `layout.py`/`gui.py` 同步为：上排 `SHIFT(KEY3)`、`ALPHA(KEY4)`、`Up(KEY5)`、`设置(KEY7)`、`PageUp(KEY8)`；行间 `Left(KEY11)`、`Right(KEY6)`；下排 `菜单(KEY9)`、`返回(KEY10)`、`Down(KEY12)`、`确定(KEY13)`、`PageDown(KEY14)`（开关位置未动，仍为 23 绑定 + 27 未绑定）。2026-12-31 已将更新后的 MicroPython UI 重新部署到实板（71 个文件哈希一致），实板 raw REPL 与重启日志确认新映射生效；原生 C 固件未重烧。下方 v2.1.0 实板记录与测试计数是 2026-12-20 旧键帽/旧映射的历史证据。
+>
 > 2026-12-26：界面最终调整为 **Qt 默认系统 UI**（撤掉手写 MD3 样式表与自绘外观，跟随系统原生主题）；除日志正文外界面保持中文，日志为 Maple Mono NF CN，键盘区继续沿用 Figma Board 的灰阶配色。只改 `gui.py` 的呈现层及对应测试/文档，controller / protocol / catalog / layout 未改。下方 v2.1.0 实板记录与截图证据保留为历史记录。
 
 ## 启动（本机已装好隔离环境）
@@ -40,7 +42,7 @@
 - **点按（默认）**：点一下/按一次快捷键，立刻发 down + up。适合普通点按，也可快速连点同一数字测试新版拼音 500 ms 多击窗口。
 - **按住**：鼠标按住键只发 down，松开才发 up；快捷键同理（keydown 发送并在自动重复时去重，keyup 抬起）。切到点按、窗口失焦、点“全部释放”都会发协议 `R` 释放当前按住键。
 - **全部释放**：窗口失焦/异常后再发一次安全的总释放 R；并清除界面按住状态。
-- 支持焦点与无障碍：50 个键都是真实 `QAbstractButton`，有 accessibleName/工具提示。悬停/键盘聚焦某键时底部提示显示 `KEY43 · digit1 ...` 或 `KEY7 · 菜单 · 未绑定（role=None）— 仍可点击 ...`。
+- 支持焦点与无障碍：50 个键都是真实 `QAbstractButton`，有 accessibleName/工具提示。悬停/键盘聚焦某键时底部提示显示 `KEY43 · digit1 ...` 或 `KEY7 · 设置 · 未绑定（role=None）— 仍可点击 ...`。
 
 ### 键盘快捷键（可选）
 
@@ -71,15 +73,15 @@
 | KEYn | role | KEYn | role | KEYn | role | KEYn | role |
 |---|---|---|---|---|---|---|---|
 | KEY3 | `shift` | KEY4 | `alpha` | KEY5 | `up` | KEY6 | `right` |
-| KEY8 | `page_up` ⬆ | KEY9 | `back` | KEY10 | `ok` | KEY11 | `left` |
-| KEY12 | `down` | KEY14 | `page_down` ⬇ | KEY33 | `digit7` | KEY34 | `digit8` |
+| KEY8 | `page_up` ⬆ | KEY10 | `back` | KEY11 | `left` | KEY12 | `down` |
+| KEY13 | `ok` | KEY14 | `page_down` ⬇ | KEY33 | `digit7` | KEY34 | `digit8` |
 | KEY35 | `digit9` | KEY36 | `del` | KEY37 | `ac` | KEY38 | `digit4` |
 | KEY39 | `digit5` | KEY40 | `digit6` | KEY43 | `digit1` | KEY44 | `digit2` |
 | KEY45 | `digit3` | KEY48 | `digit0` | KEY52 | `exe` |  |  |
 
 **新绑定翻页键**：KEY8=`page_up`（右侧长滚键上半，cell=5）、KEY14=`page_down`（下半，cell=11）。二者仍保留参考图的双箭头图标，不额外破坏外观；离线启动即可在悬停底栏/工具提示/无障碍名看到 `page_up` / `page_down`、“绑定按键”、“快捷键 PageUp”/“PageDown” 和 `D + U`，不会显示“未绑定”。连接后按真实 READY 校验的同一键表走 D/U，日志显示 `D page_up`/`U page_up` 与 `D page_down`/`U page_down`；按钮、点按/按住、快捷键、无障碍都按已绑定翻页键处理。
 
-未绑定（role=None，计 27）：`KEY7, KEY13, KEY15–KEY32, KEY41, KEY42, KEY46, KEY47, KEY49, KEY50, KEY51`。它们的外观和可点性**不置灰、不 disabled**，与有角色键相同；悬停提示/无障碍描述明确标 `未绑定（role=None）`。有角色键的图例（中英/ABC/DEF/…、DEL/AC/EXE/×÷+−/数字等）按参考图保留；未绑定键不冒充“可用输入”。
+未绑定（role=None，计 27）：`KEY7, KEY9, KEY15–KEY32, KEY41, KEY42, KEY46, KEY47, KEY49, KEY50, KEY51`。它们的外观和可点性**不置灰、不 disabled**，与有角色键相同；悬停提示/无障碍描述明确标 `未绑定（role=None）`。有角色键的图例（中英/ABC/DEF/…、DEL/AC/EXE/×÷+−/数字等）按参考图保留；未绑定键不冒充“可用输入”。
 
 ## 串口线协议 v2（主机侧编解码纯函数）
 

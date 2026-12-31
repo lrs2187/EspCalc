@@ -13,7 +13,7 @@ import native_host  # noqa: E402
 from firefly import Application, Dispatcher, InputService, KeyKind  # noqa: E402
 from firefly.controls import (Border, Button, Canvas, ContentView, FocusWrapper,  # noqa: E402
                               NavigationView)
-from views import build_home  # noqa: E402
+from views import MenuView, build_home  # noqa: E402
 from firefly.core import (Control, FocusManager, KeyEvent, KeyEventKind,  # noqa: E402
                           RGB565Surface)
 from firefly.native import NativeRenderer  # noqa: E402
@@ -620,17 +620,11 @@ class NavigationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.nav.push(buttons2[0])
 
-    def test_home_actions_run_through_input_service_and_push_dialog_on_same_pump(self):
+    def test_home_menu_action_runs_through_input_service_and_pushes_menu_on_same_pump(self):
         opened = []
-        dialog = RecordingBorder(width=320, height=240,
-                                 background=theme.color("surface-variant"))
-        dialog.place(Button("Close", width=120, height=28,
-                            action=lambda now: self.nav.pop()), 16, 16)
 
         def on_action(name, now):
             opened.append((name, now))
-            if name == "menu" and self.nav.current is home:
-                self.nav.push(dialog, dialog=True)
 
         home = build_home("19:42", on_action=on_action)
         self.nav.push(home)
@@ -656,10 +650,13 @@ class NavigationTests(unittest.TestCase):
             menu_frame = bytes(host2.surface.pixels)
             keyboard.polls.append([KeyEvent(KeyKind.OK)])
             self.assertEqual(app.pump(), 1)
-            self.assertIs(self.nav.current, dialog)
+            menu = self.nav.current
+            self.assertIsInstance(menu, MenuView)
             self.assertEqual(self.nav.depth, 2)
-            self.assertIs(home.parent, self.nav)
-            self.assertIs(self.fm.focused, dialog.children[0])
+            self.assertIsNone(home.parent)
+            self.assertIs(menu.parent, self.nav)
+            self.assertIs(menu.navigator, self.nav)
+            self.assertIs(self.fm.focused, menu.field)
             self.assertEqual(opened, [("menu", 1000)])
             self.assertEqual(ticks, [1000, 1000, 1000])
             self.assertEqual(bytes(host2.surface.pixels), self.full_frame())
@@ -673,6 +670,39 @@ class NavigationTests(unittest.TestCase):
         finally:
             app.stop()
 
+    def test_home_pushes_menu_with_its_input_service_settings_and_clock(self):
+        class Store:
+            def load(self):
+                return {}
+
+            def save(self, data):
+                return ("flash", None)
+
+        service = object()
+        settings = Store()
+        home = build_home("19:42", colon_visible=False,
+                          input_service=service, settings=settings)
+        self.nav.push(home)
+        self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.DOWN), 1))
+        self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 2))
+        menu = self.nav.current
+        self.assertIsInstance(menu, MenuView)
+        self.assertIs(menu._input_service, service)
+        self.assertIs(menu._settings, settings)
+        self.assertEqual(menu.status.parent_page_name, "主页")
+        self.assertFalse(menu.status.colon_visible)
+        self.assertEqual(menu.status.time_text, "19:42")
+        self.assertIs(self.fm.focused, menu.field)
+
+    def test_detached_home_menu_action_only_notifies_observer(self):
+        calls = []
+        home = build_home("19:42", on_action=lambda name, now: calls.append((name, now)))
+        self.addCleanup(home.dispose)
+        self.assertTrue(home.handle_action("menu", 7))
+        self.assertEqual(calls, [("menu", 7)])
+        self.assertIsNone(home.parent)
+        self.assertIsNone(home.navigator)
+
     def test_each_home_button_exposes_its_action_and_receives_same_now(self):
         calls = []
         home = build_home("19:42", on_action=lambda name, now: calls.append((name, now)))
@@ -684,6 +714,12 @@ class NavigationTests(unittest.TestCase):
             self.assertIs(self.fm.focused, buttons[index])
             self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 20 + index))
             self.assertEqual(calls[-1], (expected, 20 + index))
+            if expected == "menu":
+                self.assertIsInstance(self.nav.current, MenuView)
+                self.assertEqual(self.nav.depth, 2)
+                self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 25))
+                self.assertIs(self.nav.current, home)
+                self.assertIs(self.fm.focused, buttons[1])
             if index < len(buttons) - 1:
                 self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.DOWN), 30 + index))
         self.assertEqual(calls, [("calculator", 20), ("menu", 21), ("apps", 22), ("settings", 23)])

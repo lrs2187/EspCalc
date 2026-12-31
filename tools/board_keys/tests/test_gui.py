@@ -242,7 +242,7 @@ class StartupAndPortTests(GuiTestCase):
                 h.hover(key, False)
 
         # Clicking a bound OR unbound tile before connecting only logs a notice.
-        h.click(10)
+        h.click(13)
         h.click(7)
         h.click(8)
         h.click(14)
@@ -250,11 +250,11 @@ class StartupAndPortTests(GuiTestCase):
         self.assertFalse(h.ctl.state == ACTIVE)
         self.assertEqual(h.board.open_attempts, 0)
         self.assertEqual(h.handles, [])
-        self.assertIn("ok (KEY10) not sent: not connected", h.send_log())
-        self.assertIn("KEY7 (菜单, UNBOUND) not sent: not connected", h.send_log())
+        self.assertIn("ok (KEY13) not sent: not connected", h.send_log())
+        self.assertIn("KEY7 (设置, UNBOUND) not sent: not connected", h.send_log())
         self.assertIn("page_up (KEY8) not sent: not connected", h.send_log())
         self.assertIn("page_down (KEY14) not sent: not connected", h.send_log())
-        self.assertNotIn("KEY8 (菜单, UNBOUND)", h.send_log())
+        self.assertNotIn("KEY8 (设置, UNBOUND)", h.send_log())
         self.assertIn("尚未连接", app.hint_label.text())
         self.assertTrue(app.btn_connect.isEnabled())
 
@@ -389,7 +389,7 @@ class ActiveSessionTests(GuiTestCase):
         app = h.app
         unbound = app.catalog.unbound
         self.assertEqual(len(unbound), 27)
-        self.assertEqual({p.key for p in unbound}, {7, 13, 41, 42, 46, 47, 49, 50, 51} | set(range(15, 33)))
+        self.assertEqual({p.key for p in unbound}, {7, 9, 41, 42, 46, 47, 49, 50, 51} | set(range(15, 33)))
         self.assertNotIn(8, {p.key for p in unbound})
         self.assertNotIn(14, {p.key for p in unbound})
         self.assertEqual([p.key for p in unbound], [tile.key for tile in layout.TILES if tile.key not in app._role_by_key])
@@ -461,15 +461,15 @@ class ActiveSessionTests(GuiTestCase):
         h = self.harness()
         app = h.app
         self.assertTrue(h.connect())
-        h.hover(10, True)
+        h.hover(13, True)
         hint = app.hint_label.text()
-        self.assertIn("KEY10", hint)
+        self.assertIn("KEY13", hint)
         self.assertIn("ok", hint)
         self.assertIn("D + U ok", hint)
-        self.assertEqual(h.fill(10), gui.KEY_HOVER)
-        self.assertEqual(app.keypad._hovered_key, 10)
-        h.hover(10, False)
-        self.assertEqual(h.fill(10), gui.KEY_ACTIVE)
+        self.assertEqual(h.fill(13), gui.KEY_HOVER)
+        self.assertEqual(app.keypad._hovered_key, 13)
+        h.hover(13, False)
+        self.assertEqual(h.fill(13), gui.KEY_ACTIVE)
         self.assertEqual(app.hint_label.text(), app._default_hint())
 
         h.hover(41, True)  # unbound × key: still gets a clear clickable hint
@@ -517,7 +517,7 @@ class ActiveSessionTests(GuiTestCase):
         app = h.app
         self.assertTrue(h.connect())
         app.set_mode("hold")
-        button = app.keypad.buttons[7]  # menu key KEY7, role omitted from physical map
+        button = app.keypad.buttons[7]  # settings key KEY7, role omitted from physical map
         button.pressed.emit()
         button.setDown(1)
         h.pump(0.08)
@@ -738,14 +738,14 @@ class ShutdownTests(GuiTestCase):
         app = h.app
         self.assertTrue(h.connect())
         app.set_mode("hold")
-        app._on_tile_pressed(layout.TILES_BY_KEY[13], "pointer")  # settings gear, unbound
+        app._on_tile_pressed(layout.TILES_BY_KEY[9], "pointer")  # menu key KEY9, unbound
         h.pump(0.08)
-        self.assertEqual(h.board.bridge.held, "KEY13")
+        self.assertEqual(h.board.bridge.held, "KEY9")
         app._on_disconnect()
         self.assertTrue(h.drive_until(lambda: h.ctl.state == DISCONNECTED, max_seconds=45))
         app._sync_controls()
         send = h.send_log()
-        self.assertRegex(send, r"TX   #\d+  K up KEY13  role=none  UNBOUND")
+        self.assertRegex(send, r"TX   #\d+  K up KEY9  role=none  UNBOUND")
         self.assertRegex(send, r"TX   #\d+  Q")
         self.assertEqual(h.board.soft_reset_count, 1)
         self.assertIsNone(h.board.bridge.held)

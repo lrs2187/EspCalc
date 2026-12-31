@@ -1,8 +1,9 @@
 """EspCalc composition root for the retained Firefly UI.
 
-The application owns only wiring and page-level navigation.  Platform drivers
-are passed in as the existing keyboard/display interfaces or their thin
-adapters; host tests can therefore exercise the same stack without hardware.
+The application owns only wiring, services and clock updates; each view pushes
+its own child pages through its Navigator.  Platform drivers are passed in as
+the existing keyboard/display interfaces or their thin adapters; host tests
+can therefore exercise the same stack without hardware.
 """
 from firefly.application import Application
 from firefly.controls import FocusWrapper, NavigationView
@@ -10,7 +11,7 @@ from firefly.core.focus import FocusManager
 from firefly.input import InputService
 from firefly.native import NativeRenderer
 from firefly.rendering import RetainedHost
-from views import CLOCK_FALLBACK, MenuView, build_home
+from views import CLOCK_FALLBACK, build_home
 
 
 class EspCalcApp(Application):
@@ -76,7 +77,9 @@ class EspCalcApp(Application):
         self.host.register(RetainedHost, ui_host)
         self.input_service.set_key_handler(manager.handle_key)
         home = build_home(self._time_text, colon_visible=self._time_colon,
-                          on_action=self._handle_home_action)
+                          on_action=self._handle_home_action,
+                          input_service=self.input_service,
+                          settings=self.settings)
         # Build first, then push, so focus is applied to the mounted controls.
         self.home = home
         navigation.push(home)
@@ -124,15 +127,6 @@ class EspCalcApp(Application):
 
     def _handle_home_action(self, action_name, now_ms):
         self.last_action = (action_name, now_ms)
-        if action_name == "menu":
-            menu = MenuView(
-                input_service=self.input_service,
-                parent_page_name=self.home.title,
-                time_text=self._time_text, colon_visible=self._time_colon,
-                settings=self.settings)
-            self.navigation.push(menu, initial_focus=menu.field)
-            return True
-        return False
 
     def dispose(self):
         """Detach ticks, page subscriptions and input wiring, then close input."""

@@ -14,7 +14,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_twenty_three_real_roles_derived_from_firmware(self):
         self.assertEqual(self.catalog.roles, (
-            "shift", "alpha", "up", "right", "page_up", "back", "ok", "left", "down", "page_down",
+            "shift", "alpha", "up", "right", "page_up", "back", "left", "down", "ok", "page_down",
             "digit7", "digit8", "digit9", "del", "ac", "digit4", "digit5",
             "digit6", "digit1", "digit2", "digit3", "digit0", "exe",
         ))
@@ -30,8 +30,10 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len(unbound_keys), 27)
         self.assertNotIn(8, unbound_keys)
         self.assertNotIn(14, unbound_keys)
-        self.assertEqual(self.catalog.by_role["ok"].key, 10)
-        self.assertEqual(self.catalog.by_role["ok"].cell, 7)
+        self.assertEqual(self.catalog.by_role["back"].key, 10)
+        self.assertEqual(self.catalog.by_role["back"].cell, 7)
+        self.assertEqual(self.catalog.by_role["ok"].key, 13)
+        self.assertEqual(self.catalog.by_role["ok"].cell, 10)
         self.assertEqual(self.catalog.by_role["exe"].key, 52)
         self.assertEqual(self.catalog.by_role["exe"].cell, 52)
         self.assertEqual(self.catalog.by_key[43].role, "digit1")
@@ -40,8 +42,8 @@ class CatalogTests(unittest.TestCase):
 
     def test_keymap_text_sorted_by_key_number(self):
         self.assertEqual(self.catalog.expected_keymap_text, (
-            "KEY3:shift,KEY4:alpha,KEY5:up,KEY6:right,KEY8:page_up,KEY9:back,KEY10:ok,"
-            "KEY11:left,KEY12:down,KEY14:page_down,KEY33:digit7,KEY34:digit8,KEY35:digit9,"
+            "KEY3:shift,KEY4:alpha,KEY5:up,KEY6:right,KEY8:page_up,KEY10:back,"
+            "KEY11:left,KEY12:down,KEY13:ok,KEY14:page_down,KEY33:digit7,KEY34:digit8,KEY35:digit9,"
             "KEY36:del,KEY37:ac,KEY38:digit4,KEY39:digit5,KEY40:digit6,"
             "KEY43:digit1,KEY44:digit2,KEY45:digit3,KEY48:digit0,KEY52:exe"
         ))

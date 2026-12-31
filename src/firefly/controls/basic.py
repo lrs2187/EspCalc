@@ -12,7 +12,7 @@ from .. import themes as _theme
 # the numeric code order consumed by the native scene, so callers cannot
 # invent one-off Button styles/icons or toggle states.
 BUTTON_STYLES = ('default', 'primary')
-BUTTON_ICONS = ('none', 'left', 'right', 'both')
+BUTTON_ICONS = ('none', 'left', 'right', 'both', 'both_label')
 SWITCH_ICONS = ('none', 'left')
 CONTROL_STATES = ('rest', 'focused', 'disabled')
 
@@ -119,13 +119,14 @@ class Image(Control):
 
 class Button(Control):
     """Pill button. Its invalidation area always includes the focus-ring outset."""
-    __slots__ = ("label", "state", "style", "icon", "glyph", "trailing_glyph", "action", "_focus_outset")
+    __slots__ = ("label", "state", "style", "icon", "glyph", "trailing_glyph",
+                 "trailing_label", "action", "_focus_outset")
 
     def __init__(self, label='Button', style='default', icon='none', glyph=None,
                  state='rest', action=None, width=None, height=None,
                  min_width=0, min_height=0, max_width=None, max_height=None,
                  margin=0, horizontal_alignment='stretch', vertical_alignment='stretch',
-                 trailing_glyph='arrow_right'):
+                 trailing_glyph='arrow_right', trailing_label=None):
         Control.__init__(self, width=width, height=height, min_width=min_width,
                          min_height=min_height, max_width=max_width,
                          max_height=max_height, margin=margin,
@@ -139,8 +140,10 @@ class Button(Control):
             raise ValueError("unknown button state: %s" % state)
         if icon != 'none' and glyph is None:
             raise ValueError('button with an icon requires a glyph')
-        if icon == 'both' and trailing_glyph is None:
+        if icon in ('both', 'both_label') and trailing_glyph is None:
             raise ValueError('button with two icons requires a trailing glyph')
+        if icon == 'both_label' and not isinstance(trailing_label, str):
+            raise ValueError('button with two labels requires a trailing label')
         if action is not None and not callable(action):
             raise TypeError("button action must be callable or None")
         self.style = style
@@ -149,11 +152,16 @@ class Button(Control):
         # For icon='both', glyph is the leading icon and this is the trailing
         # one.  The Figma pair is settings + arrow_right, matching the default.
         self.trailing_glyph = trailing_glyph
+        # BothLabel adds a Regular14 trailing label after the Regular16 label.
+        self.trailing_label = Property(
+            trailing_label if trailing_label is not None else '',
+            Invalidation.AFFECTS_MEASURE)
         self.action = action
         self.label = Property(label, Invalidation.AFFECTS_MEASURE)
         self.state = Property(state, Invalidation.AFFECTS_RENDER)
         self._focus_outset = _theme.FOCUS_OUTSET
         self._watch(self.label)
+        self._watch(self.trailing_label)
         self._watch(self.state)
 
     def is_focusable(self):
@@ -177,9 +185,14 @@ class Button(Control):
         return self.state.value != 'disabled'
 
     def _measure(self, available_width, available_height):
-        label_width = measure_text(self.label.value, 'regular16')
-        padding = 64 if self.icon != 'none' else 32
-        width = label_width + padding
+        if self.icon == 'both_label':
+            leading = measure_text(self.label.value, 'regular16')
+            trailing = measure_text(self.trailing_label.value, 'regular14')
+            width = 2 * (leading if leading > trailing else trailing) + 68
+        else:
+            label_width = measure_text(self.label.value, 'regular16')
+            padding = 64 if self.icon != 'none' else 32
+            width = label_width + padding
         if width < _theme.BUTTON_WIDTH:
             width = _theme.BUTTON_WIDTH
         return width, _theme.BUTTON_HEIGHT

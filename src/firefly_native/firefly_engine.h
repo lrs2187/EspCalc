@@ -29,7 +29,7 @@ enum ff_direction { FF_DIR_FREE = 0, FF_DIR_HORIZONTAL = 1, FF_DIR_VERTICAL = 2 
 enum ff_align { FF_ALIGN_START = 0, FF_ALIGN_CENTER = 1, FF_ALIGN_END = 2 };
 enum ff_justify { FF_JUSTIFY_START = 0, FF_JUSTIFY_CENTER = 1, FF_JUSTIFY_END = 2, FF_JUSTIFY_BETWEEN = 3 };
 enum ff_button_style { FF_BUTTON_DEFAULT = 0, FF_BUTTON_PRIMARY = 1 };
-enum ff_button_icon { FF_BUTTON_ICON_NONE = 0, FF_BUTTON_ICON_LEFT = 1, FF_BUTTON_ICON_RIGHT = 2, FF_BUTTON_ICON_BOTH = 3 };
+enum ff_button_icon { FF_BUTTON_ICON_NONE = 0, FF_BUTTON_ICON_LEFT = 1, FF_BUTTON_ICON_RIGHT = 2, FF_BUTTON_ICON_BOTH = 3, FF_BUTTON_ICON_BOTH_LABEL = 4 };
 enum ff_button_state { FF_BUTTON_REST = 0, FF_BUTTON_FOCUSED = 1, FF_BUTTON_DISABLED = 2 };
 
 typedef struct {
@@ -106,6 +106,12 @@ typedef struct {
     int32_t label_font_bias;
     int32_t label_color;
     int32_t right_glyph_index;  /* trailing icon for Button icon='both' */
+    /* Button icon='both_label'; appended after the legacy ABI fields. */
+    int32_t trailing_label_start;
+    int32_t trailing_label_count;
+    int32_t trailing_label_font_height;
+    int32_t trailing_label_font_bias;
+    int32_t trailing_label_color;
 } ff_node;
 
 typedef struct {

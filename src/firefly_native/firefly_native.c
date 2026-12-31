@@ -244,6 +244,11 @@ static void load_node(mp_obj_t obj, ff_node *n) {
     n->label_color = -1;
     n->label_glyph_start = -1;
     n->right_glyph_index = -1;
+    n->trailing_label_start = -1;
+    n->trailing_label_count = 0;
+    n->trailing_label_font_height = 0;
+    n->trailing_label_font_bias = 0;
+    n->trailing_label_color = -1;
     switch (n->kind) {
         case FF_NODE_BOX:
             expect_len(len, 13);
@@ -275,7 +280,12 @@ static void load_node(mp_obj_t obj, ff_node *n) {
         case FF_NODE_BUTTON:
         case FF_NODE_CHECKBOX:
         case FF_NODE_SWITCH:
-            expect_len(len, 17);
+            if (n->kind == FF_NODE_BUTTON) {
+                if (len != 17 && len != 22)
+                    mp_raise_ValueError(MP_ERROR_TEXT("invalid Firefly scene: wrong node tuple length"));
+            } else {
+                expect_len(len, 17);
+            }
             n->style = (int32_t)mp_obj_get_int(a[7]);
             n->icon = (int32_t)mp_obj_get_int(a[8]);
             n->state = (int32_t)mp_obj_get_int(a[9]);
@@ -286,6 +296,13 @@ static void load_node(mp_obj_t obj, ff_node *n) {
             n->font_bias = (int32_t)mp_obj_get_int(a[14]);
             n->default_label = (int32_t)mp_obj_get_int(a[15]);
             n->right_glyph_index = (int32_t)mp_obj_get_int(a[16]);
+            if (len == 22) {
+                n->trailing_label_start = (int32_t)mp_obj_get_int(a[17]);
+                n->trailing_label_count = (int32_t)mp_obj_get_int(a[18]);
+                n->trailing_label_font_height = (int32_t)mp_obj_get_int(a[19]);
+                n->trailing_label_font_bias = (int32_t)mp_obj_get_int(a[20]);
+                n->trailing_label_color = opt_i32(a[21], -1);
+            }
             break;
         case FF_NODE_SPACER:
             expect_len(len, 8);
@@ -348,6 +365,11 @@ static void validate_nodes(const ff_node *nodes, size_t n, size_t glyph_count, s
             mp_raise_ValueError(MP_ERROR_TEXT("invalid Firefly scene: glyph index"));
         if (node->right_glyph_index < -1 || (node->right_glyph_index >= 0 && (size_t)node->right_glyph_index >= glyph_count))
             mp_raise_ValueError(MP_ERROR_TEXT("invalid Firefly scene: right glyph index"));
+        if (node->kind == FF_NODE_BUTTON && node->icon == FF_BUTTON_ICON_BOTH_LABEL &&
+            (node->trailing_label_start < 0 || node->trailing_label_count < 0 ||
+             (size_t)node->trailing_label_start > glyph_count ||
+             (size_t)node->trailing_label_count > glyph_count - (size_t)node->trailing_label_start))
+            mp_raise_ValueError(MP_ERROR_TEXT("invalid Firefly scene: trailing label glyph run"));
         if (node->image_index < -1 || (node->image_index >= 0 && (size_t)node->image_index >= image_count))
             mp_raise_ValueError(MP_ERROR_TEXT("invalid Firefly scene: image index"));
     }

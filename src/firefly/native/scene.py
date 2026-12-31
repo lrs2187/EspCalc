@@ -102,7 +102,7 @@ def compile_controls(root):
                 glyph_index = append_glyph(_assets.ICONS[control.glyph])
             else:
                 glyph_index = -1
-            if icon_code == 3:
+            if icon_code in (3, 4):
                 if control.trailing_glyph is None:
                     raise ValueError('button with two icons requires a trailing glyph')
                 right_glyph_index = append_glyph(_assets.ICONS[control.trailing_glyph])
@@ -112,6 +112,21 @@ def compile_controls(root):
                    style_code, icon_code, state_code, start, glyph_count, glyph_index,
                    font_height, bias, 1 if control.label.value == 'Button' else 0,
                    right_glyph_index]
+            if icon_code == 4:
+                trailing_label = control.trailing_label.value
+                if not isinstance(trailing_label, str):
+                    raise ValueError('button with two labels requires a trailing label')
+                trailing_start, trailing_count, trailing_height, trailing_bias = append_text_run(
+                    trailing_label, 'regular14')
+                # Disabled normalizes both styles to the neutral on-surface-variant
+                # trailing label, as Figma's Primary/BothLabel/Disabled shows.
+                trailing_color = (_theme.color('on-surface-variant')
+                                  if style_code == 0 or state_code == 2
+                                  else _theme.color('primary-container'))
+                # BothLabel appends its second text frame and colour after the
+                # legacy 17 columns; the other Button variants keep that prefix.
+                row += [trailing_start, trailing_count, trailing_height,
+                        trailing_bias, trailing_color]
         elif isinstance(control, CheckBox):
             if control.state.value not in CONTROL_STATES:
                 raise ValueError("unknown checkbox state: %s" % control.state.value)

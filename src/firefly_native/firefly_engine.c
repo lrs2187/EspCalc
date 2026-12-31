@@ -662,6 +662,27 @@ static void paint_button(ff_canvas *c, const ff_scene *s, const ff_node *n, cons
         if (n->right_glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->right_glyph_index], x + w - 28, y + 4, text_color, opacity);
         text_x = x + 32;
         text_width = w - 64;
+    } else if (n->icon == FF_BUTTON_ICON_BOTH_LABEL) {
+        /* BothLabel: two icons and two FILL labels. Each label owns half of
+         * the width left after 8 px side padding, two 20 px icons and three
+         * 4 px gaps. The Regular16 label is left aligned; the Regular14
+         * trailing label is right aligned in its own frame and colour. */
+        if (n->glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->glyph_index], x + 8, y + 4, text_color, opacity);
+        if (n->right_glyph_index >= 0) draw_glyph_at(c, &s->glyphs[n->right_glyph_index], x + w - 28, y + 4, text_color, opacity);
+        int32_t half = (w - 68) / 2;
+        text_x = x + 32;
+        text_width = half;
+        text_align = FF_ALIGN_START;
+        draw_text_run(c, s, n->glyph_start, n->glyph_count, n->font_bias, text_x, y + 3,
+                      text_color, opacity, text_align, 1, text_width);
+        if (n->trailing_label_count > 0) {
+            uint32_t trailing_color = (uint32_t)(n->trailing_label_color >= 0
+                ? n->trailing_label_color : t->field_label);
+            draw_text_run(c, s, n->trailing_label_start, n->trailing_label_count,
+                          n->trailing_label_font_bias, x + 36 + half, y + 3,
+                          trailing_color, opacity, FF_ALIGN_END, 1, half);
+        }
+        return;
     }
     draw_text_run(c, s, n->glyph_start, n->glyph_count, n->font_bias, text_x, y + 3,
                   text_color, opacity, text_align, 1, text_width);

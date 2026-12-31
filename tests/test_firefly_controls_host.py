@@ -16,13 +16,23 @@ from firefly.controls import (  # noqa: E402
     SWITCH_ICONS, Switch,
 )
 from firefly.core import RGB565Surface, assets  # noqa: E402
+from firefly.core.font import measure_text  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.native.scene import (  # noqa: E402
     KIND_BUTTON, KIND_CHECKBOX, KIND_SWITCH, compile_controls, theme_tokens,
 )
 
 STATE_CODES = {'rest': 0, 'focused': 1, 'disabled': 2}
-ICON_CODES = {'none': 0, 'left': 1, 'right': 2, 'both': 3}
+ICON_CODES = {'none': 0, 'left': 1, 'right': 2, 'both': 3, 'both_label': 4}
+
+
+class _IterableLabel:
+    """Iterable like a label string, but not a str for the scene guard."""
+    def __init__(self, text):
+        self.text = text
+
+    def __iter__(self):
+        return iter(self.text)
 
 
 def compiled_row(control, kind):
@@ -37,7 +47,7 @@ def compiled_row(control, kind):
 class ControlContractTests(unittest.TestCase):
     def test_variant_axes_are_the_only_supported_figma_options(self):
         self.assertEqual(BUTTON_STYLES, ('default', 'primary'))
-        self.assertEqual(BUTTON_ICONS, ('none', 'left', 'right', 'both'))
+        self.assertEqual(BUTTON_ICONS, ('none', 'left', 'right', 'both', 'both_label'))
         self.assertEqual(CONTROL_STATES, ('rest', 'focused', 'disabled'))
         self.assertEqual(SWITCH_ICONS, ('none', 'left'))
         self.assertEqual(tuple(STATE_CODES), CONTROL_STATES)
@@ -71,6 +81,40 @@ class ControlContractTests(unittest.TestCase):
                             self.assertEqual(glyphs[row[12]], assets.ICONS['settings'])
                             self.assertEqual(glyphs[row[16]], assets.ICONS['arrow_right'])
                             self.assertNotEqual(row[12], row[16])
+
+    def test_all_six_both_label_variants_compile_two_labels_and_two_icons(self):
+        for style, style_code in (('default', 0), ('primary', 1)):
+            for state, state_code in STATE_CODES.items():
+                with self.subTest(style=style, state=state):
+                    button = Button('Button', style=style, icon='both_label',
+                                    glyph='settings', trailing_label='Tips', state=state)
+                    row, glyphs, _ = compiled_row(button, KIND_BUTTON)
+                    self.assertEqual(len(row), 22)
+                    self.assertEqual(tuple(row[7:10]), (style_code, ICON_CODES['both_label'], state_code))
+                    self.assertEqual((row[10], row[11], row[13], row[14]), (0, 6, 23, 0))
+                    self.assertEqual(row[15], 1)
+                    self.assertEqual(glyphs[row[12]], assets.ICONS['settings'])
+                    self.assertEqual(glyphs[row[16]], assets.ICONS['arrow_right'])
+                    self.assertEqual((row[17], row[18], row[19], row[20]), (8, 4, 20, 1))
+                    expected_right = theme.color('on-surface-variant' if style == 'default' or state == 'disabled'
+                                                else 'primary-container')
+                    self.assertEqual(row[21], expected_right)
+        empty = Button('Button', icon='both_label', glyph='settings', trailing_label='')
+        row, _, _ = compiled_row(empty, KIND_BUTTON)
+        self.assertEqual((len(row), row[17], row[18]), (22, 8, 0))
+
+    def test_both_label_measure_reserves_equal_text_frames_for_the_larger_label(self):
+        base = Button('Button', icon='both_label', glyph='settings', trailing_label='Tips')
+        expected = max(180, 2 * max(measure_text('Button', 'regular16'),
+                                    measure_text('Tips', 'regular14')) + 68)
+        self.assertEqual(base.measure(1000, 100), (expected, 28))
+        leading = Button('A much longer leading label', icon='both_label',
+                         glyph='settings', trailing_label='Tips')
+        self.assertEqual(leading.measure(1000, 100),
+                         (2 * measure_text('A much longer leading label', 'regular16') + 68, 28))
+        base.trailing_label.set('A much longer trailing label')
+        self.assertEqual(base.measure(1000, 100),
+                         (2 * measure_text('A much longer trailing label', 'regular14') + 68, 28))
 
     def test_all_six_checkbox_variants_compile_and_bake_the_selected_check(self):
         for selected in (False, True):
@@ -112,11 +156,18 @@ class ControlContractTests(unittest.TestCase):
                        dict(state='on'), dict(state=None)):
             with self.subTest(option=option), self.assertRaises(ValueError):
                 Button('Button', **option)
-        for icon in ('left', 'right', 'both'):
+        for icon in ('left', 'right', 'both', 'both_label'):
             with self.subTest(icon=icon), self.assertRaises(ValueError):
                 Button('Button', icon=icon)
         with self.assertRaises(ValueError):
             Button('Button', icon='both', glyph='settings', trailing_glyph=None)
+        for trailing_label in (None, 17, ['Tips']):
+            with self.subTest(trailing_label=trailing_label), self.assertRaisesRegex(
+                    ValueError, 'two labels requires a trailing label'):
+                Button('Button', icon='both_label', glyph='settings', trailing_label=trailing_label)
+        with self.assertRaises(ValueError):
+            Button('Button', icon='both_label', glyph='settings', trailing_glyph=None,
+                   trailing_label='Tips')
         with self.assertRaises(ValueError):
             Switch('Label', icon='left')
         for option in (dict(selected=1), dict(state='on')):
@@ -142,6 +193,10 @@ class ControlContractTests(unittest.TestCase):
         button = Button('Button', style='primary', icon='both', glyph='settings')
         button.state.set('on')
         with self.assertRaisesRegex(ValueError, 'unknown button state'):
+            compiled_row(button, KIND_BUTTON)
+        button = Button('Button', icon='both_label', glyph='settings', trailing_label='Tips')
+        button.trailing_label.set(_IterableLabel('Tips'))
+        with self.assertRaisesRegex(ValueError, 'two labels requires a trailing label'):
             compiled_row(button, KIND_BUTTON)
         checkbox = CheckBox('Label')
         checkbox.state.set('on')
@@ -308,6 +363,98 @@ class NativeControlPaintTests(unittest.TestCase):
                                       min(y for _, y in points) - 12,
                                       max(y for _, y in points) + 1 - 12)
                             self.assertEqual(actual, expected_ink(width, icon, row, glyphs))
+
+    def test_both_label_renders_two_text_frames_in_their_theme_colours(self):
+        def glyph_bounds(glyph):
+            width, height, xoff, yoff, _, mask = glyph[:6]
+            xs = [x for x in range(width) if any(mask[y * width + x] for y in range(height))]
+            ys = [y for y in range(height) if any(mask[y * width + x] for x in range(width))]
+            return xoff + min(xs), xoff + max(xs) + 1, yoff + min(ys), yoff + max(ys) + 1
+
+        def expected_ink(row, glyphs, start, count, bias, frame_x, frame_width, alignment):
+            run = glyphs[start:start + count]
+            advance = sum(glyph[4] for glyph in run)
+            if alignment == 'left':
+                pen = frame_x
+            else:
+                pen = frame_x + frame_width - advance
+            bounds = (10 ** 6, -1, 10 ** 6, -1)
+            for glyph in run:
+                left, right, top, bottom = glyph_bounds(glyph)
+                bounds = (min(bounds[0], pen + left), max(bounds[1], pen + right),
+                          min(bounds[2], top), max(bounds[3], bottom))
+                pen += glyph[4]
+            return bounds[0], bounds[1], bounds[2] + 3 + bias, bounds[3] + 3 + bias
+
+        ox, oy = 24, 12
+
+        def changed_points(surface, base):
+            return {(x - ox, y - oy) for y in range(surface.height) for x in range(surface.width)
+                    if self.pixel(surface, x, y) != self.pixel(base, x, y)}
+
+        def bounds(points):
+            return (min(x for x, _ in points), max(x for x, _ in points) + 1,
+                    min(y for _, y in points), max(y for _, y in points) + 1)
+
+        def blend(fg, bg, alpha):
+            inv = 255 - alpha
+            r = (((fg >> 11) & 31) * alpha + ((bg >> 11) & 31) * inv + 127) // 255
+            g = (((fg >> 5) & 63) * alpha + ((bg >> 5) & 63) * inv + 127) // 255
+            b = ((fg & 31) * alpha + (bg & 31) * inv + 127) // 255
+            return (r << 11) | (g << 5) | b
+
+        for width in (180, 304):
+            half = (width - 68) // 2
+            for style in ('default', 'primary'):
+                for state in ('rest', 'focused', 'disabled'):
+                    with self.subTest(width=width, style=style, state=state):
+                        options = dict(width=width, style=style, icon='both_label',
+                                       glyph='settings', trailing_glyph='arrow_right', state=state)
+                        row, glyphs, _ = compiled_row(
+                            Button('Button', trailing_label='Tips', **options), KIND_BUTTON)
+                        both = Button('Button', trailing_label='Tips', **options)
+                        surface = self.render(both, width=width + 48)
+                        leading = self.render(Button('Button', trailing_label='', **options),
+                                              width=width + 48)
+                        trailing = self.render(Button('', trailing_label='Tips', **options),
+                                               width=width + 48)
+                        empty = self.render(Button('', trailing_label='', **options),
+                                            width=width + 48)
+                        icons = self.render(Button('', style=style, icon='both', glyph='settings',
+                                                   trailing_glyph='arrow_right', state=state,
+                                                   width=width), width=width + 48)
+                        lead_points = changed_points(leading, empty)
+                        trail_points = changed_points(trailing, empty)
+                        both_points = changed_points(surface, empty)
+                        self.assertEqual(bounds(lead_points),
+                                         expected_ink(row, glyphs, row[10], row[11], row[14],
+                                                      32, half, 'left'))
+                        trail_bounds = bounds(trail_points)
+                        trail_expected = expected_ink(row, glyphs, row[17], row[18], row[20],
+                                                      36 + half, half, 'right')
+                        self.assertEqual((trail_bounds[0], trail_bounds[2], trail_bounds[3]),
+                                         (trail_expected[0], trail_expected[2], trail_expected[3]))
+                        # The trailing 's' mask's faint last column can round back to
+                        # the container colour in RGB565, hiding at most one column.
+                        self.assertIn(trail_bounds[1], (trail_expected[1], trail_expected[1] - 1))
+                        self.assertEqual(both_points, lead_points | trail_points)
+                        self.assertTrue(self.region_matches(surface, icons, ox, oy, 8, 4, 28, 24))
+                        self.assertTrue(self.region_matches(surface, icons, ox, oy,
+                                                            width - 28, 4, width - 8, 24))
+                        fill = theme.color('primary' if style == 'primary' else 'surface-variant')
+                        if state == 'disabled':
+                            fill = blend(theme.color('on-surface'), theme.color('background'), 26)
+                        text_alpha = 97 if state == 'disabled' else 255
+                        left_raw = theme.color('on-primary' if style == 'primary'
+                                               and state != 'disabled' else 'on-surface')
+                        # Figma normalizes both styles' disabled trailing label to
+                        # on-surface-variant; only enabled Primary uses primary-container.
+                        right_raw = theme.color('on-surface-variant' if style == 'default'
+                                                or state == 'disabled' else 'primary-container')
+                        self.assertIn(blend(left_raw, fill, text_alpha),
+                                      {self.pixel(surface, ox + x, oy + y) for x, y in lead_points})
+                        self.assertIn(blend(right_raw, fill, text_alpha),
+                                      {self.pixel(surface, ox + x, oy + y) for x, y in trail_points})
 
     def test_all_six_checkbox_variants_match_figma_geometry_and_tints(self):
         bg = theme.color('background')

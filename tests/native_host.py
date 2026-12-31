@@ -45,7 +45,8 @@ _NODE_FIELDS = (
     "glyph_index", "font_height", "font_bias", "image_index", "flex", "style",
     "icon", "state", "default_label", "radius", "outline_color", "outline_width",
     "label_glyph_start", "label_glyph_count", "label_font_height", "label_font_bias", "label_color",
-    "right_glyph_index")
+    "right_glyph_index", "trailing_label_start", "trailing_label_count",
+    "trailing_label_font_height", "trailing_label_font_bias", "trailing_label_color")
 
 
 class Node(ctypes.Structure):
@@ -194,6 +195,9 @@ def _marshal(scene):
         n.outline_color = n.label_color = -1
         n.label_glyph_start = -1
         n.right_glyph_index = -1
+        n.trailing_label_start = -1
+        n.trailing_label_count = n.trailing_label_font_height = n.trailing_label_font_bias = 0
+        n.trailing_label_color = -1
         n.radius = n.outline_width = 0
         n.label_glyph_count = n.label_font_height = n.label_font_bias = 0
         kind = row[0]
@@ -212,6 +216,10 @@ def _marshal(scene):
                 n.font_height, n.font_bias, n.default_label = row[13], row[14], row[15]
                 if len(row) > 16:
                     n.right_glyph_index = row[16]
+                if len(row) > 17:
+                    (n.trailing_label_start, n.trailing_label_count,
+                     n.trailing_label_font_height, n.trailing_label_font_bias,
+                     n.trailing_label_color) = row[17:22]
         elif kind == 2:  # ICON
             n.color = -1 if row[7] is None else row[7]
             n.glyph_index = row[8]

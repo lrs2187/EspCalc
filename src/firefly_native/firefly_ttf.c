@@ -2,7 +2,9 @@
  *
  * No font bytes are mirrored: table reads go through ff_ttf_read_fn.  Simple
  * and compound outlines are decoded to quadratic splines, flattened to a
- * pixel-tolerance, then filled with nonzero winding at 8x8 subpixel samples.
+ * pixel-tolerance, then filled with nonzero winding.  Coverage is the exact
+ * horizontal overlap of each span with a pixel on 16 vertical sub-rows, so
+ * neither axis is limited to 8 coarse point samples.
  * The 24-entry LRU owns only small final coverage masks (never outlines). */
 #include "firefly_ttf.h"
 #include <math.h>
@@ -10,8 +12,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FF_SS 8
-#define FF_SS2 (FF_SS * FF_SS)
+/* Each vertical sub-row contributes the fractional horizontal overlap of
+ * its span with a pixel, in units of 1 / FF_HCOV.  The sum over FF_VS
+ * sub-rows yields FF_VS * FF_HCOV levels (4096), still fitting uint16_t.
+ * The previous 8x8 point sampler only had 65 levels on both axes, which
+ * made Q curves in large glyphs visibly stair-stepped. */
+#define FF_VS 16
+#define FF_HCOV 256
+#define FF_COV_MAX (FF_VS * FF_HCOV)
 #define FF_RASTER_TOL 0.08
 #define FF_MAX_DEPTH 12
 #define FF_MAX_POINTS 16384
@@ -518,9 +526,9 @@ static int rasterize(ff_ttf *f, int32_t px, ff_cache_entry *e) {
     if (!grow((void **)&f->cross, sizeof(ff_cross), &f->cross_cap, f->poly_n)) return fail(f, "out of memory for crossings");
     /* All contours share one winding field.  Evaluating them separately
      * fills counters (e.g. the hole of an A), however their winding runs. */
-    for (size_t subrow = 0; subrow < h * FF_SS; subrow++) {
-        size_t row = subrow / FF_SS;
-        double sy = (double)y0 + ((double)subrow + 0.5) / FF_SS;
+    for (size_t subrow = 0; subrow < h * FF_VS; subrow++) {
+        size_t row = subrow / FF_VS;
+        double sy = (double)y0 + ((double)subrow + 0.5) / FF_VS;
         size_t nx = 0, start = 0;
         for (size_t c = 0; c < f->poly_ncontours; c++) {
             size_t end = f->poly_ends[c];
@@ -545,11 +553,17 @@ static int rasterize(ff_ttf *f, int32_t px, ff_cache_entry *e) {
             if (old == 0 && wind != 0) { open_x = f->cross[k].x - (double)x0; have_open = 1; }
             else if (old != 0 && wind == 0 && have_open) {
                 double close_x = f->cross[k].x - (double)x0;
-                long a = (long)ceil(open_x * FF_SS - 0.5);
-                long b = (long)ceil(close_x * FF_SS - 0.5);
-                if (a < 0) a = 0;
-                if (b > (long)w * FF_SS) b = (long)w * FF_SS;
-                for (long sx = a; sx < b; sx++) rowcov[sx / FF_SS]++;
+                if (open_x < 0.0) open_x = 0.0;
+                if (close_x > (double)w) close_x = (double)w;
+                if (close_x > open_x) {
+                    long a = (long)floor(open_x), b = (long)ceil(close_x);
+                    if (b > (long)w) b = (long)w;
+                    for (long px = a; px < b; px++) {
+                        double lo = open_x > (double)px ? open_x : (double)px;
+                        double hi = close_x < (double)(px + 1) ? close_x : (double)(px + 1);
+                        if (hi > lo) rowcov[px] += (uint16_t)((hi - lo) * FF_HCOV + 0.5);
+                    }
+                }
                 have_open = 0;
             }
         }
@@ -563,8 +577,8 @@ static int rasterize(ff_ttf *f, int32_t px, ff_cache_entry *e) {
     uint8_t *out = e->mask;
     for (size_t i = 0; i < cells; i++) {
         unsigned cnt = f->cov[i];
-        if (cnt > FF_SS2) cnt = FF_SS2;
-        out[i] = (uint8_t)((cnt * 255u + FF_SS2 / 2u) / FF_SS2);
+        if (cnt > FF_COV_MAX) cnt = FF_COV_MAX;
+        out[i] = (uint8_t)((cnt * 255u + FF_COV_MAX / 2u) / FF_COV_MAX);
     }
     /* Trim zero-coverage borders so metrics match a tight raster bbox. */
     size_t top = 0, left = 0, right = w, bottom = h;

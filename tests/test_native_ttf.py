@@ -90,22 +90,39 @@ class NativeTTFHostTests(unittest.TestCase):
         self.assertEqual(again, font.glyph(ord("中"), 24))
 
     def test_trimmed_glyph_mask_is_contiguous_and_preserves_the_outline(self):
-        # U+5C3C fits inside a wider raster box with a left margin.  Returning
-        # a pointer into that untrimmed box kept its old row stride while the
-        # binding copied width*height bytes, shifting each row and garbling
-        # the fifth candidate of the Chinese input for '64' on the board.
+        # U+5C3C fits inside a wider raster box.  Returning a pointer into
+        # that untrimmed box kept its old row stride while the binding copied
+        # width*height bytes, shifting each row and garbling the fifth
+        # candidate of the Chinese input for '64' on the board.  The analytic
+        # coverage also keeps the faint left anti-aliased column in the tight
+        # box instead of dropping it with the 8x8 point sampler.
         font = self.open_bytes()
         glyph = font.glyph(ord("尼"), 16)
-        self.assertEqual(glyph[:5], (14, 15, 1, -13, 16))
-        self.assertEqual(len(glyph[5]), 14 * 15)
+        self.assertEqual(glyph[:5], (15, 15, 0, -13, 16))
+        self.assertEqual(len(glyph[5]), 15 * 15)
         self.assertEqual(hashlib.sha256(glyph[5]).hexdigest(),
-                         "b868d4982b15c868ac2b4107dc8c7bc0eaa0eb6fb49a809dd28db05ae941509c")
+                         "d821c9ae5ee1b95e6f92a9512c0b28e878671facb9e01b7bb4fc251c448227f0")
         # The top loop must retain its hollow center and the lower strokes
         # must stay separated; a stale row stride mixes these bands together.
-        rows = [glyph[5][y * 14:(y + 1) * 14] for y in range(15)]
+        rows = [glyph[5][y * 15:(y + 1) * 15] for y in range(15)]
         self.assertTrue(any(rows[0]) and any(rows[-2]))
         self.assertTrue(any(rows[2]) and not any(rows[2][4:10]))
-        self.assertNotIn(0, rows[2][1:3] + rows[2][11:13])
+        self.assertNotIn(0, rows[2][2:4] + rows[2][12:14])
+
+    def test_large_digit_edges_use_dense_analytic_coverage(self):
+        # The old 8x8 point sampler gave the 32 px counter "0" only 53
+        # distinct coverage values (51 partial), which looked stair-stepped.
+        # Horizontal overlap on 16 vertical sub-rows must keep many more
+        # partial edge values, not merely a different thresholded silhouette.
+        font = self.open_bytes()
+        w, h, xoff, yoff, advance, mask = font.glyph(ord("0"), 32)
+        self.assertEqual((w, h, advance), (16, 25, 18))
+        levels = set(mask)
+        partial = [value for value in levels if 0 < value < 255]
+        self.assertGreaterEqual(len(levels), 70)
+        self.assertGreaterEqual(len(partial), 70)
+        self.assertGreaterEqual(sum(1 for value in mask if 0 < value < 255), 120)
+        self.assertEqual(max(mask), 255)
 
     def test_cache_hits_clear_and_eviction_keep_masks_valid(self):
         font = self.open_bytes()

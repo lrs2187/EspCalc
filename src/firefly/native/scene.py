@@ -66,6 +66,18 @@ def compile_controls(root):
             append_glyph(_fonts.resolve_glyph(font, ch))
         return start, len(text), metrics[0], metrics[1]
 
+    def icon_glyph(value):
+        # Baked glyph names remain the default; an integer is a Fluent
+        # codepoint from a quick-app manifest resolved through the icon TTF.
+        if isinstance(value, int) and not isinstance(value, bool):
+            try:
+                return _fonts.resolve_glyph(_fonts.ICON_FONT, chr(value))
+            except ValueError:
+                # Icon face unavailable (old bundle) or unmapped codepoint:
+                # degrade to the always-baked apps icon.
+                return _assets.ICONS['apps']
+        return _assets.ICONS[value]
+
     count = len(controls)
     for index, control in enumerate(controls):
         bounds = control.bounds
@@ -99,13 +111,13 @@ def compile_controls(root):
             if icon_code:
                 if control.glyph is None:
                     raise ValueError('button with an icon requires a glyph')
-                glyph_index = append_glyph(_assets.ICONS[control.glyph])
+                glyph_index = append_glyph(icon_glyph(control.glyph))
             else:
                 glyph_index = -1
             if icon_code in (3, 4):
                 if control.trailing_glyph is None:
                     raise ValueError('button with two icons requires a trailing glyph')
-                right_glyph_index = append_glyph(_assets.ICONS[control.trailing_glyph])
+                right_glyph_index = append_glyph(icon_glyph(control.trailing_glyph))
             else:
                 right_glyph_index = -1
             row = [KIND_BUTTON, x, y, width, height, first_child, next_sibling,

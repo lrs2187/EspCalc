@@ -15,7 +15,8 @@ from core.storage import mount_sd, release_sd, SD_PATH
 from core.keyboard import MatrixKeyboard, DEBOUNCE_MS, KEY_ROLES
 from core.rtc import PCF8563
 from views import CLOCK_FALLBACK, MIN_VISIBLE_MS
-from firefly.core.font import (install_ttf_fonts, install_prebaked_fonts,
+from firefly.core.font import (install_ttf_fonts, install_icon_font,
+                             install_prebaked_fonts, ICON_TTF_PATH,
                              TTF_DIR as FLASH_TTF_DIR, SD_TTF_DIR, PREBAKED_PATH)
 from startup import DeviceShell, IdleKeyboard
 from settings import SettingsStore
@@ -197,6 +198,18 @@ def run(live=True):
                 len(ttf_runtime.faces), ttf_runtime.max_cache_bytes, ttf_source))
         except Exception as exc:
             print('TTF_FONT_UNAVAILABLE runtime %s: %s' % (type(exc).__name__, exc))
+        # Fluent icons for quick-app manifest codepoints.  Installed into the
+        # same runtime as a separate 'icons' face; failure leaves the baked
+        # apps icon as the fallback and never blocks boot.
+        if ttf_runtime is not None:
+            try:
+                before = len(ttf_runtime.diagnostics)
+                icon_ready = install_icon_font(ttf_runtime, ICON_TTF_PATH)
+                for line in ttf_runtime.diagnostics[before:]:
+                    print(line)
+                print('FIREFLY_ICON_FONT ready=%d path=%s' % (int(bool(icon_ready)), ICON_TTF_PATH))
+            except Exception as exc:
+                print('TTF_FONT_UNAVAILABLE icons %s: %s' % (type(exc).__name__, exc))
         # Common regular16 Han comes from a compact table on board Flash.  It is
         # independent of the card and never replaces the full TTF coverage.
         prebaked_font = None

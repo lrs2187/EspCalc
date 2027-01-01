@@ -41,17 +41,42 @@ def read_until(ser, marker, timeout):
     return bytes(out)
 
 
+def drain(ser, seconds):
+    end = time.monotonic() + seconds
+    out = bytearray()
+    while time.monotonic() < end:
+        data = ser.read(ser.in_waiting or 1)
+        if data:
+            out += data
+        else:
+            time.sleep(0.01)
+    return bytes(out)
+
+
 class RawRepl:
     def __init__(self, port, baud=115200):
         self.ser = serial.Serial(port, baud, timeout=0.1, write_timeout=10)
 
     def __enter__(self):
         time.sleep(0.2)
-        self.ser.write(b'\x03\x02\x03')
-        time.sleep(0.3)
+        # A too-fast Ctrl-C/Ctrl-B/Ctrl-A burst can land in the traceback or
+        # friendly line editor and leave the board echoing edited lines rather
+        # than accepting raw code.  Interrupt, let each REPL transition drain,
+        # then check the raw header before returning.
+        self.ser.reset_input_buffer()
+        self.ser.write(b'\r\n')
+        drain(self.ser, 0.5)
+        self.ser.write(b'\x03')
+        drain(self.ser, 1.0)
+        self.ser.write(b'\x02')
+        time.sleep(0.2)
+        drain(self.ser, 0.6)
+        self.ser.write(b'\x03\x03')
+        time.sleep(0.2)
         self.ser.reset_input_buffer()
         self.ser.write(b'\x01')
-        intro = read_until(self.ser, b'>', 5)
+        time.sleep(0.3)
+        intro = drain(self.ser, 1.0)
         if b'raw REPL' not in intro:
             raise RuntimeError('raw REPL did not open: %r' % intro[:200])
         return self

@@ -33,7 +33,13 @@ FONT_SPECS = {
     'regular16': ('regular', 16, 'EspCalcSans-Regular.ttf'),
     'regular24': ('regular', 24, 'EspCalcSans-Regular.ttf'),
     'regular32': ('regular', 32, 'EspCalcSans-Regular.ttf'),
+    'icon20': ('icons', 20, 'FluentSystemIcons-Regular.ttf'),
 }
+# Fluent System Icons face used by quick-app manifest icons.  It is installed
+# separately (install_icon_font) so text-only runtimes/tests keep one face.
+ICON_FONT = 'icon20'
+ICON_WEIGHT = 'icons'
+ICON_SIZES = (20,)
 FACE_SPECS = {
     'regular': ('EspCalcSans-Regular.ttf', (14, 16, 24, 32)),
 }
@@ -227,6 +233,55 @@ def install_ttf_fonts(base_dir=TTF_DIR, backend=None,
             weight, path, size, face.glyph_count, ','.join(str(px) for px in sizes)))
     _runtime = runtime
     return runtime
+
+
+def install_icon_font(runtime=None, path=ICON_TTF_PATH, backend=None,
+                      sizes=ICON_SIZES):
+    """Open the Fluent icon face into an existing font runtime.
+
+    Never raises for a missing/broken file: returns False and appends a
+    TTF_FONT_UNAVAILABLE diagnostic.  Text faces are untouched.
+    """
+    if runtime is None:
+        runtime = _runtime
+    if runtime is None:
+        raise ValueError('TTF runtime is not installed')
+    if runtime.closed:
+        return False
+    if ICON_WEIGHT in runtime.faces:
+        return True
+    if backend is None:
+        backend = runtime.backend
+    if backend is None:
+        runtime.last_error = 'native backend is not available'
+        runtime.diagnostics.append(
+            'TTF_FONT_UNAVAILABLE weight=%s file=%s %s'
+            % (ICON_WEIGHT, path, runtime.last_error))
+        return False
+    stream = None
+    try:
+        import os
+        size = os.stat(path)[6]
+        stream = open(path, 'rb')
+        font = backend.TTFFont(stream, size)
+        face = _Face(ICON_WEIGHT, path, stream, font, size, font.info(), sizes)
+    except Exception as exc:
+        runtime.last_error = '%s: %s' % (type(exc).__name__, exc)
+        runtime.diagnostics.append(
+            'TTF_FONT_UNAVAILABLE weight=%s file=%s %s'
+            % (ICON_WEIGHT, path, runtime.last_error))
+        if stream is not None:
+            try:
+                stream.close()
+            except Exception:
+                pass
+        return False
+    runtime.faces[ICON_WEIGHT] = face
+    runtime.diagnostics.append(
+        'TTF_FONT_READY weight=%s file=%s bytes=%d glyphs=%d sizes=%s'
+        % (ICON_WEIGHT, path, size, face.glyph_count,
+           ','.join(str(px) for px in sizes)))
+    return True
 
 
 def uninstall_ttf_fonts():

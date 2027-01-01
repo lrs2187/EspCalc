@@ -104,6 +104,9 @@ def make_fonts():
         colon_advance = out[name][':'][4]
         assert '\u2060' not in out[name]
         out[name]['\u2060'] = (0, 0, 0, 0, colon_advance, b'')
+    # 20 px Fluent icon face used at runtime for quick-app manifest icons.
+    # It has no baked masks; metrics only provide line height/bias.
+    metrics['icon20'] = (20, 0)
     return out, metrics
 
 

@@ -13,7 +13,7 @@ import native_host  # noqa: E402
 from firefly import Application, Dispatcher, InputService, KeyKind  # noqa: E402
 from firefly.controls import (Border, Button, Canvas, ContentView, FocusWrapper,  # noqa: E402
                               NavigationView)
-from views import MenuView, build_home  # noqa: E402
+from views import MenuView, QuickAppsView, build_home  # noqa: E402
 from firefly.core import (Control, FocusManager, KeyEvent, KeyEventKind,  # noqa: E402
                           RGB565Surface)
 from firefly.native import NativeRenderer  # noqa: E402
@@ -720,6 +720,12 @@ class NavigationTests(unittest.TestCase):
                 self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 25))
                 self.assertIs(self.nav.current, home)
                 self.assertIs(self.fm.focused, buttons[1])
+            if expected == "apps":
+                self.assertIsInstance(self.nav.current, QuickAppsView)
+                self.assertEqual(self.nav.depth, 2)
+                self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 26))
+                self.assertIs(self.nav.current, home)
+                self.assertIs(self.fm.focused, buttons[2])
             if index < len(buttons) - 1:
                 self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.DOWN), 30 + index))
         self.assertEqual(calls, [("calculator", 20), ("menu", 21), ("apps", 22), ("settings", 23)])

@@ -33,7 +33,12 @@ TEXT_WEIGHTS = ("Regular", "Medium", "Bold")
 ICON_GLYPHS = {
     "arrow_right": 0xF181, "calculator": 0xF20A, "apps": 0xF133,
     "apps_list": 0xF8CB, "settings": 0xF6A9,
+    "clock": 0xF2DD, "timer": 0xED88, "note_add": 0xF56E,
 }
+# Quick-app manifests reference any Fluent Regular icon by its BMP Private Use
+# Area codepoint (0xE000..0xF8FF), so the Flash icon face keeps that whole
+# mapped range instead of only the legacy named UI glyphs above.
+ICON_RANGES = ((0xE000, 0xF8FF),)
 # name, first inclusive, last inclusive.  The counts in the manifest are the
 # intersection with the source font cmap, not the nominal range widths.
 RANGES = (
@@ -133,10 +138,13 @@ def main():
         entry["source_sha256"] = sha256(source.read_bytes())
         assets.append(entry)
     icon_codes = set(ICON_GLYPHS.values())
+    for first, last in ICON_RANGES:
+        icon_codes.update(range(first, last + 1))
     entry = subset_one(ICON_SOURCE, out / ICON_SOURCE.name, icon_codes, "icons")
     entry["source"] = "resources/fonts/FluentSystemIcons/" + ICON_SOURCE.name
     entry["source_sha256"] = sha256(ICON_SOURCE.read_bytes())
     entry["glyph_names"] = ICON_GLYPHS
+    entry["codepoint_ranges"] = [list(item) for item in ICON_RANGES]
     assets.append(entry)
     manifest = {
         "schema": 1,
@@ -145,6 +153,7 @@ def main():
         "coverage": {"ranges": [list(item) for item in RANGES],
                      "gb2312_level1": 3755, "requested_unique": len(requested)},
         "icon_glyphs": ICON_GLYPHS,
+        "icon_codepoint_ranges": [list(item) for item in ICON_RANGES],
         "assets": assets,
     }
     (out / "fonts_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")

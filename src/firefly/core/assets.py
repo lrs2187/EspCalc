@@ -4,7 +4,7 @@
 # Regular (MIT; see resources/fonts/FluentSystemIcons/FluentSystemIcons-LICENSE.txt).  Only raster
 # masks used by Firefly UI are stored.
 # Glyph tuple: (width, height, x_offset, y_offset, advance, coverage).
-FONT_METRICS = {'regular14': (20, 1), 'regular16': (23, 0), 'regular20': (29, 0), 'regular24': (33, 2), 'regular32': (42, 2), 'bold14': (20, 0)}
+FONT_METRICS = {'regular14': (20, 1), 'regular16': (23, 0), 'regular20': (29, 0), 'regular24': (33, 2), 'regular32': (42, 2), 'bold14': (20, 0), 'icon20': (20, 0)}
 FONTS = {
     'regular14': {
         ' ': (0, 0, 0, 0, 4, b''),

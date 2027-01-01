@@ -144,6 +144,25 @@ class FocusManager:
             return False
         return self._set_focus(entry, control)
 
+    def refresh_focus(self):
+        """Repair the active focus after its control tree changed.
+
+        Keep a still-attached, focusable control; otherwise move focus to the
+        first usable control in the active scope, or to None when it has no
+        focusable controls.  Returns the resulting focused control.
+        """
+        entry = self._active()
+        if entry is None:
+            return None
+        current = entry[1]
+        if (current is not None and current.is_focusable()
+                and self._contains(entry[0], current)):
+            return current
+        candidates = self._focusables(entry[0])
+        target = candidates[0] if candidates else None
+        self._set_focus(entry, target)
+        return target
+
     def focus_next(self, step=1):
         """Move through focusable controls in preorder, wrapping at the ends."""
         entry = self._active()

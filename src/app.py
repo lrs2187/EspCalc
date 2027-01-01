@@ -82,7 +82,8 @@ class EspCalcApp(Application):
         home = build_home(self._time_text, colon_visible=self._time_colon,
                           on_action=self._handle_home_action,
                           input_service=self.input_service,
-                          settings=self.settings)
+                          settings=self.settings,
+                          time_reader=self.time_reader)
         # Build first, then push, so focus is applied to the mounted controls.
         self.home = home
         navigation.push(home)

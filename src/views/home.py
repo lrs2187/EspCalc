@@ -37,15 +37,16 @@ def _button_action(view, action_name):
 class HomeView(ContentView):
     """Retained Home tree; it pushes its own child pages via the navigator."""
     __slots__ = ("status", "action_handler", "layout", "body", "buttons",
-                 "_input_service", "_settings")
+                 "_input_service", "_settings", "_time_reader")
 
     def __init__(self, time_text, colon_visible=True, on_action=None,
-                 input_service=None, settings=None):
+                 input_service=None, settings=None, time_reader=None):
         from firefly import themes as _theme
         if on_action is not None and not callable(on_action):
             raise TypeError("on_action must be callable or None")
         self._input_service = input_service
         self._settings = settings
+        self._time_reader = time_reader
         ContentView.__init__(self, '主页')
         self.layout = self.add(StackPanel(spacing=8))
         self.status = self.layout.add(StatusBar(
@@ -82,6 +83,8 @@ class HomeView(ContentView):
             opened = self._open_menu()
         elif action_name == "settings":
             opened = self._open_settings()
+        elif action_name == "apps":
+            opened = self._open_apps()
         handler = self.action_handler
         if handler is not None:
             handler(action_name, now_ms)
@@ -102,6 +105,28 @@ class HomeView(ContentView):
         except BaseException:
             if menu.parent is None and not menu._disposed:
                 menu.dispose()
+            raise
+        return True
+
+    def _open_apps(self):
+        navigator = self.navigator
+        if navigator is None:
+            return False
+        from .quickapps import QuickAppsView
+        view = QuickAppsView(
+            parent_page_name=self.title,
+            time_text=self.status.time_text,
+            colon_visible=self.status.colon_visible,
+            input_service=self._input_service,
+            time_reader=self._time_reader)
+        try:
+            if view.focus_control is not None:
+                navigator.push(view, initial_focus=view.focus_control)
+            else:
+                navigator.push(view)
+        except BaseException:
+            if view.parent is None and not view._disposed:
+                view.dispose()
             raise
         return True
 
@@ -133,9 +158,11 @@ class HomeView(ContentView):
         self.buttons = ()
         self._input_service = None
         self._settings = None
+        self._time_reader = None
 
 
 def build_home(time_text, colon_visible=True, on_action=None,
-               input_service=None, settings=None):
+               input_service=None, settings=None, time_reader=None):
     return HomeView(time_text, colon_visible=colon_visible, on_action=on_action,
-                    input_service=input_service, settings=settings)
+                    input_service=input_service, settings=settings,
+                    time_reader=time_reader)

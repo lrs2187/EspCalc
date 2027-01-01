@@ -1,0 +1,8 @@
+{
+  "id": "clock",
+  "name": "时钟",
+  "version": "1.0.0",
+  "entry": "main.py",
+  "api": 1,
+  "icon": "\uF2DD"
+}

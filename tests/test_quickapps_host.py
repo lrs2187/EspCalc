@@ -263,11 +263,13 @@ class StorageTests(unittest.TestCase):
 
 
 TRACE_SOURCE = "\n".join([
-    "from quickapps.ui import TextBlock, theme_color",
+    "from quickapps.ui import ContentView, TextBlock, theme_color",
     "seen = []",
     "def on_start(ctx):",
     "    seen.append(('start', ctx.id, ctx.name, ctx.version, ctx.api))",
-    "    ctx.ui.set_root(TextBlock('ready', color=theme_color('on-background')))",
+    "    view = ContentView('trace')",
+    "    view.add(TextBlock('ready', color=theme_color('on-background')))",
+    "    ctx.set_view(view)",
     "def on_key(ctx, event):",
     "    seen.append(('key', str(event.key), event.kind, ctx.keys.last, ctx.keys.kind, ctx.clock.now_ms(), ctx.clock.time_text()))",
     "def on_tick(ctx):",
@@ -288,15 +290,18 @@ class RuntimeTests(unittest.TestCase):
         directory = write_app(self.root, "trace", TRACE_SOURCE)
         runtime = make_runtime(directory, time_reader=lambda now: ("12:00" if now < 100 else "12:01", now % 2 == 0))
         self.addCleanup(runtime.dispose)
-        self.assertIsNone(runtime.ui.root)
+        self.assertIsNone(runtime.ui.view)
         self.assertTrue(runtime.start())
         self.assertTrue(runtime.start())
         self.assertTrue(runtime.started and runtime.running)
         seen = runtime.app.namespace["seen"]
         self.assertEqual(seen, [("start", "demo", "演示", "1.0.0", 1)])
-        self.assertIsInstance(runtime.ui.root, quick_ui.TextBlock)
-        self.assertEqual(runtime.ui.root.text.value, "ready")
-        root = runtime.ui.root
+        view = runtime.ui.view
+        self.assertIsInstance(view, quick_ui.ContentView)
+        self.assertEqual(view.title, "trace")
+        self.assertIsInstance(view.children[0], quick_ui.TextBlock)
+        self.assertEqual(view.children[0].text.value, "ready")
+        self.assertFalse(hasattr(runtime.context, "ui"))
         self.assertEqual(runtime.clock.time_text(), "12:00")
         self.assertFalse(runtime.handle_key(KeyEvent(KeyKind.OK), 50))
         self.assertEqual((runtime.keys.last, runtime.keys.kind), ("ok", "down"))
@@ -309,7 +314,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(runtime.exit_reason, "user")
         self.assertFalse(runtime.tick(2000))
         self.assertFalse(runtime.handle_key(KeyEvent(KeyKind.OK), 2000))
-        self.assertTrue(runtime.ui.root is root)
+        self.assertTrue(runtime.ui.view is view)
         runtime.dispose()
         self.assertTrue(runtime.disposed and not runtime.running)
         self.assertEqual(seen[-1], ("exit",))
@@ -317,9 +322,23 @@ class RuntimeTests(unittest.TestCase):
         runtime.dispose()
         self.assertEqual(seen.count(("exit",)), 1)
         self.assertIsNone(runtime.ui.on_change)
-        self.assertIsNone(runtime.ui.root)
-        self.assertTrue(root._disposed)
+        self.assertIsNone(runtime.ui.view)
+        self.assertTrue(view._disposed)
         self.assertTrue(runtime.start())
+
+    def test_context_exposes_set_view_without_legacy_ui(self):
+        directory = write_app(self.root, "empty", "# no callbacks\n")
+        runtime = make_runtime(directory)
+        self.addCleanup(runtime.dispose)
+        ctx = runtime.context
+        self.assertFalse(hasattr(ctx, "ui"))
+        self.assertTrue(callable(ctx.set_view))
+        page = quick_ui.ContentView()
+        self.assertTrue(ctx.set_view(page))
+        self.assertIs(runtime.ui.view, page)
+        with self.assertRaises(TypeError):
+            ctx.set_view(quick_ui.TextBlock("not a page"))
+        self.assertIs(runtime.ui.view, page)
 
     def test_error_in_on_start_prevents_start_and_skips_on_exit(self):
         directory = write_app(self.root, "starterr", "\n".join([
@@ -373,56 +392,60 @@ class RuntimeTests(unittest.TestCase):
         runtime = make_runtime(directory)
         self.addCleanup(runtime.dispose)
         changes = []
-        runtime.ui.on_change = lambda: changes.append(runtime.ui.root)
+        runtime.ui.on_change = lambda: changes.append(runtime.ui.view)
         self.assertTrue(runtime.start())
         self.assertFalse(runtime.handle_key(KeyEvent(KeyKind.OK), 10))
         self.assertTrue(runtime.tick(20))
         self.assertEqual(changes, [])
-        root = quick_ui.StackPanel()
-        root.add(quick_ui.TextBlock("hello"))
-        self.assertTrue(runtime.ui.set_root(root))
-        self.assertEqual(changes, [root])
-        self.assertFalse(runtime.ui.set_root(root))
-        self.assertEqual(changes, [root])
+        page = quick_ui.ContentView()
+        page.add(quick_ui.TextBlock("hello"))
+        self.assertTrue(runtime.ui.set_view(page))
+        self.assertEqual(changes, [page])
+        self.assertFalse(runtime.ui.set_view(page))
+        self.assertEqual(changes, [page])
 
 
 class ContextTests(unittest.TestCase):
-    def test_ui_set_root_validates_replaces_and_disposes(self):
+    def test_ui_set_view_validates_replaces_and_disposes(self):
         ui = QuickAppUI()
         changes = []
-        ui.on_change = lambda: changes.append(ui.root)
-        self.assertIsNone(ui.root)
+        ui.on_change = lambda: changes.append(ui.view)
+        self.assertIsNone(ui.view)
         for removed in ("line", "clear", "lines", "max_lines"):
             self.assertFalse(hasattr(ui, removed))
-        first = quick_ui.StackPanel()
+        self.assertFalse(hasattr(ui, "set_root"))
+        self.assertFalse(hasattr(ui, "root"))
+        first = quick_ui.ContentView()
         child = quick_ui.TextBlock("x")
         first.add(child)
-        self.assertTrue(ui.set_root(first))
+        self.assertTrue(ui.set_view(first))
         self.assertEqual(changes, [first])
-        self.assertFalse(ui.set_root(first))
+        self.assertFalse(ui.set_view(first))
         self.assertEqual(len(changes), 1)
-        for bad in (object(), "text", 5):
+        for bad in (object(), "text", 5, quick_ui.TextBlock("not a page")):
             with self.subTest(bad=bad):
                 with self.assertRaises(TypeError):
-                    ui.set_root(bad)
+                    ui.set_view(bad)
+        attached = quick_ui.ContentView()
+        attached.add(quick_ui.ContentView())
         with self.assertRaises(ValueError):
-            ui.set_root(child)
-        self.assertIs(ui.root, first)
-        second = quick_ui.StackPanel()
-        self.assertTrue(ui.set_root(second))
+            ui.set_view(attached.children[0])
+        self.assertIs(ui.view, first)
+        second = quick_ui.ContentView()
+        self.assertTrue(ui.set_view(second))
         self.assertEqual(changes, [first, second])
         self.assertTrue(first._disposed)
-        self.assertTrue(ui.set_root(None))
-        self.assertIsNone(ui.root)
+        self.assertTrue(ui.set_view(None))
+        self.assertIsNone(ui.view)
         self.assertTrue(second._disposed)
-        dead = quick_ui.TextBlock("dead")
+        dead = quick_ui.ContentView()
         dead.dispose()
         with self.assertRaises(ValueError):
-            ui.set_root(dead)
-        last = quick_ui.StackPanel()
-        ui.set_root(last)
+            ui.set_view(dead)
+        last = quick_ui.ContentView()
+        ui.set_view(last)
         ui.dispose()
-        self.assertIsNone(ui.root)
+        self.assertIsNone(ui.view)
         self.assertTrue(last._disposed)
         self.assertIsNone(ui.on_change)
 
@@ -433,10 +456,10 @@ class ContextTests(unittest.TestCase):
         seen = []
         good = quick_ui.Button("go", action=lambda now: seen.append(now) or "ok")
         bad = quick_ui.Button("bad", action=lambda now: 1 / 0)
-        root = quick_ui.StackPanel()
-        root.add(good)
-        root.add(bad)
-        self.assertTrue(ui.set_root(root))
+        page = quick_ui.ContentView()
+        page.add(good)
+        page.add(bad)
+        self.assertTrue(ui.set_view(page))
         self.assertEqual(good.action(7), "ok")
         self.assertEqual(seen, [7])
         self.assertFalse(bad.action(8))
@@ -525,18 +548,22 @@ class LauncherViewTests(unittest.TestCase):
         self.assertEqual(self.nav.depth, 2)
         model = view.runtime
         self.assertEqual(model.app.id, "clock")
-        root = model.ui.root
-        self.assertIsInstance(root, quick_ui.StackPanel)
-        self.assertEqual(list(view.body.children), [root])
-        self.assertIsInstance(root.children[0], quick_ui.Border)
-        time_slot = root.children[0]
+        page = model.ui.view
+        self.assertIsInstance(page, quick_ui.ContentView)
+        self.assertEqual(type(page).__name__, "ClockView")
+        self.assertFalse(hasattr(model.context, "ui"))
+        self.assertEqual(list(view.body.children), [page])
+        layout = page.children[0]
+        self.assertIsInstance(layout, quick_ui.StackPanel)
+        self.assertIsInstance(layout.children[0], quick_ui.Border)
+        time_slot = layout.children[0]
         value = time_slot.children[0]
-        button = root.children[1]
+        button = layout.children[1]
         self.assertIsInstance(value, quick_ui.TextBlock)
         self.assertIsInstance(button, quick_ui.Button)
         self.assertEqual(view.title, "时钟")
-        self.assertEqual(root.padding.value, (8, 8, 8, 8))
-        self.assertEqual(root.spacing.value, 8)
+        self.assertEqual(layout.padding.value, (8, 8, 8, 8))
+        self.assertEqual(layout.spacing.value, 8)
         self.assertEqual((value.font, value.align, value.vertical_alignment.value),
                          ("regular32", "center", "center"))
         self.assertEqual(value.color.value, _theme.color("on-background"))
@@ -549,7 +576,8 @@ class LauncherViewTests(unittest.TestCase):
         self.assertEqual(view.layout.bounds, (0, 0, 320, 240))
         self.assertEqual(view.status.bounds, (0, 0, 320, 24))
         self.assertEqual(view.body.bounds, (0, 24, 320, 216))
-        self.assertEqual(root.bounds, (0, 24, 320, 216))
+        self.assertEqual(page.bounds, (0, 24, 320, 216))
+        self.assertEqual(layout.bounds, (0, 24, 320, 216))
         self.assertEqual(time_slot.bounds, (8, 32, 304, 164))
         self.assertEqual(value.bounds, (8, 93, 304, 42))
         self.assertEqual(button.bounds, (8, 204, 304, 28))
@@ -559,18 +587,18 @@ class LauncherViewTests(unittest.TestCase):
         self.assertEqual(self.nav.depth, 1)
         self.assertTrue(view._disposed)
         self.assertTrue(model.disposed)
-        self.assertTrue(root._disposed)
+        self.assertTrue(page._disposed)
         self.assertIs(self.fm.focused, launcher.buttons[0])
         # Reopen and verify the legacy EXE shortcut still exits via on_key.
         self.assertTrue(launcher.buttons[0].activate(30))
         reopened = self.nav.current
         self.assertIsInstance(reopened, QuickAppView)
-        reopened_root = reopened.runtime.ui.root
+        reopened_page = reopened.runtime.ui.view
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.EXE), 40))
         self.assertIs(self.nav.current, launcher)
         self.assertTrue(reopened._disposed)
         self.assertTrue(reopened.runtime is None)
-        self.assertTrue(reopened_root._disposed)
+        self.assertTrue(reopened_page._disposed)
         self.assertIs(self.fm.focused, launcher.buttons[0])
 
     def test_clock_app_ticks_and_back_pops_without_error(self):
@@ -579,14 +607,16 @@ class LauncherViewTests(unittest.TestCase):
         view = self.nav.current
         self.assertIsInstance(view, QuickAppView)
         runtime = view.runtime
-        root = runtime.ui.root
-        self.assertIsInstance(root, quick_ui.StackPanel)
-        self.assertEqual(list(view.body.children), [root])
-        self.assertIsInstance(root.children[0], quick_ui.Border)
-        value = root.children[0].children[0]
+        page = runtime.ui.view
+        self.assertIsInstance(page, quick_ui.ContentView)
+        self.assertEqual(list(view.body.children), [page])
+        layout = page.children[0]
+        self.assertIsInstance(layout, quick_ui.StackPanel)
+        self.assertIsInstance(layout.children[0], quick_ui.Border)
+        value = layout.children[0].children[0]
         self.assertEqual(value.text.value, "12:34")
-        self.assertIsInstance(root.children[1], quick_ui.Button)
-        self.assertIs(self.fm.focused, root.children[1])
+        self.assertIsInstance(layout.children[1], quick_ui.Button)
+        self.assertIs(self.fm.focused, layout.children[1])
         self.assertEqual(len(self.service._ticks), 1)
         self.service.pump(500)
         self.assertEqual(runtime.clock.now_ms(), 500)
@@ -621,9 +651,11 @@ class LauncherViewTests(unittest.TestCase):
 
     def test_runtime_error_in_on_key_pops_app_and_shows_error_dialog(self):
         write_app(self.root, "badkey", "\n".join([
-            "from quickapps.ui import TextBlock",
+            "from quickapps.ui import ContentView, TextBlock",
             "def on_start(ctx):",
-            "    ctx.ui.set_root(TextBlock('ready'))",
+            "    page = ContentView()",
+            "    page.add(TextBlock('ready'))",
+            "    ctx.set_view(page)",
             "def on_key(ctx, event):",
             "    raise RuntimeError('key boom')",
             "def on_exit(ctx):",
@@ -651,9 +683,11 @@ class LauncherViewTests(unittest.TestCase):
 
     def test_back_and_exe_are_delivered_to_on_key(self):
         write_app(self.root, "echo", "\n".join([
-            "from quickapps.ui import TextBlock",
+            "from quickapps.ui import ContentView, TextBlock",
             "def on_start(ctx):",
-            "    ctx.ui.set_root(TextBlock('echo'))",
+            "    page = ContentView()",
+            "    page.add(TextBlock('echo'))",
+            "    ctx.set_view(page)",
             "def on_key(ctx, event):",
             "    if event.kind == 'down':",
             "        ctx.storage.write('last.txt', str(event.key))",
@@ -687,18 +721,22 @@ class LauncherViewTests(unittest.TestCase):
         self.assertIs(self.nav.current, launcher)
         self.assertEqual(self.nav.depth, 1)
 
-    def test_button_action_replaces_root_and_focus_moves_to_new_button(self):
+    def test_button_action_replaces_view_and_focus_moves_to_new_button(self):
         write_app(self.root, "swap", "\n".join([
-            "from quickapps.ui import Button, StackPanel, TextBlock",
+            "from quickapps.ui import Button, ContentView, StackPanel, TextBlock",
             "def on_start(ctx):",
             "    def open_second(now_ms):",
-            "        second = StackPanel()",
-            "        second.add(TextBlock('second'))",
-            "        second.add(Button('exit', action=lambda now: ctx.system.exit()))",
-            "        ctx.ui.set_root(second)",
-            "    first = StackPanel()",
-            "    first.add(Button('open', action=open_second))",
-            "    ctx.ui.set_root(first)",
+            "        body = StackPanel()",
+            "        body.add(TextBlock('second'))",
+            "        body.add(Button('exit', action=lambda now: ctx.system.exit()))",
+            "        second = ContentView()",
+            "        second.add(body)",
+            "        ctx.set_view(second)",
+            "    body = StackPanel()",
+            "    body.add(Button('open', action=open_second))",
+            "    first = ContentView()",
+            "    first.add(body)",
+            "    ctx.set_view(first)",
             "",
         ]), id="swap", name="换页")
         launcher = self.open_launcher()
@@ -706,14 +744,15 @@ class LauncherViewTests(unittest.TestCase):
         self.assertTrue(launcher.open_app(app))
         view = self.nav.current
         model = view.runtime
-        first = model.ui.root
-        self.assertIs(self.fm.focused, first.children[0])
+        first = model.ui.view
+        self.assertIsInstance(first, quick_ui.ContentView)
+        self.assertIs(self.fm.focused, first.children[0].children[0])
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 10))
-        second = model.ui.root
+        second = model.ui.view
         self.assertIsNot(second, first)
         self.assertTrue(first._disposed)
         self.assertEqual(list(view.body.children), [second])
-        exit_button = second.children[1]
+        exit_button = second.children[0].children[1]
         self.assertIs(self.fm.focused, exit_button)
         self.assertIs(self.nav.current, view)
         self.assertIsNone(model.error)
@@ -723,17 +762,17 @@ class LauncherViewTests(unittest.TestCase):
         self.assertTrue(second._disposed)
         self.assertIn(self.fm.focused, launcher.buttons)
 
-    def test_replacing_root_without_focusables_clears_stale_focus(self):
+    def test_replacing_view_without_focusables_clears_stale_focus(self):
         write_app(self.root, "plain", "\n".join([
-            "from quickapps.ui import Button, StackPanel, TextBlock",
+            "from quickapps.ui import Button, ContentView, TextBlock",
             "def on_start(ctx):",
             "    def show_plain(now_ms):",
-            "        plain = StackPanel()",
+            "        plain = ContentView()",
             "        plain.add(TextBlock('only text'))",
-            "        ctx.ui.set_root(plain)",
-            "    first = StackPanel()",
+            "        ctx.set_view(plain)",
+            "    first = ContentView()",
             "    first.add(Button('plain', action=show_plain))",
-            "    ctx.ui.set_root(first)",
+            "    ctx.set_view(first)",
             "",
         ]), id="plain", name="纯文本")
         launcher = self.open_launcher()
@@ -744,18 +783,18 @@ class LauncherViewTests(unittest.TestCase):
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 10))
         self.assertIsNone(self.fm.focused)
         self.assertIs(self.fm.scope_root, view)
-        self.assertIsInstance(view.runtime.ui.root.children[0], quick_ui.TextBlock)
+        self.assertIsInstance(view.runtime.ui.view.children[0], quick_ui.TextBlock)
         # No focusable control remains; the key bubbles to the scope root safely.
         self.assertFalse(self.fm.handle_key(KeyEvent(KeyKind.OK), 11))
         self.assertIs(self.nav.current, view)
 
-    def test_button_action_error_pops_app_shows_dialog_and_disposes_root(self):
+    def test_button_action_error_pops_app_shows_dialog_and_disposes_view(self):
         write_app(self.root, "badact", "\n".join([
-            "from quickapps.ui import Button, StackPanel",
+            "from quickapps.ui import Button, ContentView",
             "def on_start(ctx):",
-            "    root = StackPanel()",
-            "    root.add(Button('bad', action=boom))",
-            "    ctx.ui.set_root(root)",
+            "    page = ContentView()",
+            "    page.add(Button('bad', action=boom))",
+            "    ctx.set_view(page)",
             "def boom(now_ms):",
             "    raise RuntimeError('action boom')",
             "",
@@ -765,8 +804,8 @@ class LauncherViewTests(unittest.TestCase):
         self.assertTrue(launcher.open_app(app))
         view = self.nav.current
         model = view.runtime
-        root = model.ui.root
-        self.assertIs(self.fm.focused, root.children[0])
+        page = model.ui.view
+        self.assertIs(self.fm.focused, page.children[0])
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 10))
         dialog = self.nav.current
         self.assertIsInstance(dialog, MessageBoxView)
@@ -775,16 +814,16 @@ class LauncherViewTests(unittest.TestCase):
         self.assertIs(self.fm.focused, dialog.confirm_button)
         self.assertTrue(view._disposed and model.disposed)
         self.assertEqual(model.exit_reason, "error")
-        self.assertTrue(root._disposed)
+        self.assertTrue(page._disposed)
         self.assertIs(self.nav.views[0], launcher)
 
     def test_consuming_on_key_wins_over_focused_button_action(self):
         write_app(self.root, "guard", "\n".join([
-            "from quickapps.ui import Button, StackPanel",
+            "from quickapps.ui import Button, ContentView",
             "def on_start(ctx):",
-            "    root = StackPanel()",
-            "    root.add(Button('action', action=lambda now: ctx.storage.write('action.txt', 'ran')))",
-            "    ctx.ui.set_root(root)",
+            "    page = ContentView()",
+            "    page.add(Button('action', action=lambda now: ctx.storage.write('action.txt', 'ran')))",
+            "    ctx.set_view(page)",
             "def on_key(ctx, event):",
             "    if event.kind == 'down' and str(event.key).lower() == 'ok':",
             "        ctx.storage.write('key.txt', 'ok')",
@@ -796,7 +835,7 @@ class LauncherViewTests(unittest.TestCase):
         app = [item for item in launcher.apps if item.id == "guard"][0]
         self.assertTrue(launcher.open_app(app))
         view = self.nav.current
-        button = view.runtime.ui.root.children[0]
+        button = view.runtime.ui.view.children[0]
         self.assertIs(self.fm.focused, button)
         self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 10))
         self.assertEqual((self.root / "guard" / "data" / "key.txt").read_text(encoding="utf-8"), "ok")
@@ -939,13 +978,15 @@ class RenderTests(unittest.TestCase):
                              input_service=None, time_reader=lambda now: ("12:34", True))
         self.addCleanup(view.dispose)
         self.arrange(view)
-        root = runtime.ui.root
-        self.assertIsInstance(root, quick_ui.StackPanel)
-        self.assertEqual(list(view.body.children), [root])
-        time_slot = root.children[0]
+        page = runtime.ui.view
+        self.assertIsInstance(page, quick_ui.ContentView)
+        self.assertEqual(list(view.body.children), [page])
+        layout = page.children[0]
+        self.assertIsInstance(layout, quick_ui.StackPanel)
+        time_slot = layout.children[0]
         self.assertIsInstance(time_slot, quick_ui.Border)
         value = time_slot.children[0]
-        button = root.children[1]
+        button = layout.children[1]
         self.assertIsInstance(button, quick_ui.Button)
         self.assertEqual(value.text.value, "12:34")
         self.assertEqual(value.font, "regular32")

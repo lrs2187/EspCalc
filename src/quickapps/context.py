@@ -1,5 +1,6 @@
 """Objects handed to a quick app through its lifecycle callbacks."""
-from firefly.core.control import Control, flatten_controls
+from firefly.controls.content_view import ContentView
+from firefly.core.control import flatten_controls
 from .storage import QuickAppStorage
 
 
@@ -17,41 +18,41 @@ def _guard_action(action, ui):
 
 
 class QuickAppUI:
-    """The Firefly control tree owned by a quick app.
+    """The Firefly ContentView owned by a quick app.
 
-    The app builds ordinary Firefly controls and publishes their root with
-    set_root().  Firefly owns measure, arrange, focus, theme binding and
-    rendering; the host view only mounts the published tree.
+    The app builds a ContentView and publishes it with set_view().  Firefly
+    owns measure, arrange, focus, theme binding and rendering; the host view
+    only mounts the published ContentView.
     """
 
-    __slots__ = ("_root", "on_change", "on_error")
+    __slots__ = ("_view", "on_change", "on_error")
 
     def __init__(self):
-        self._root = None
+        self._view = None
         self.on_change = None
         self.on_error = None
 
     @property
-    def root(self):
-        return self._root
+    def view(self):
+        return self._view
 
-    def set_root(self, control):
-        if control is self._root:
+    def set_view(self, view):
+        if view is self._view:
             return False
-        if control is not None:
-            if not isinstance(control, Control):
-                raise TypeError("ui.set_root expects a Firefly Control or None")
-            if control.parent is not None:
-                raise ValueError("ui.set_root root must not already have a parent")
-            if control._disposed:
-                raise ValueError("ui.set_root root has been disposed")
-        old = self._root
-        if control is not None:
-            for child in flatten_controls(control):
+        if view is not None:
+            if not isinstance(view, ContentView):
+                raise TypeError("set_view expects a Firefly ContentView or None")
+            if view.parent is not None:
+                raise ValueError("set_view view must not already have a parent")
+            if view._disposed:
+                raise ValueError("set_view view has been disposed")
+        old = self._view
+        if view is not None:
+            for child in flatten_controls(view):
                 action = getattr(child, "action", None)
                 if callable(action):
                     child.action = _guard_action(action, self)
-        self._root = control
+        self._view = view
         if old is not None and old.parent is None:
             old.dispose()
         self._changed()
@@ -60,10 +61,10 @@ class QuickAppUI:
     def dispose(self):
         self.on_change = None
         self.on_error = None
-        root = self._root
-        self._root = None
-        if root is not None and not root._disposed:
-            root.dispose()
+        view = self._view
+        self._view = None
+        if view is not None and not view._disposed:
+            view.dispose()
 
     def _changed(self):
         callback = self.on_change
@@ -120,7 +121,7 @@ class QuickAppContext:
     """Attribute bag exposed to on_start/on_key/on_tick/on_exit."""
 
     __slots__ = ("api", "id", "name", "version", "manifest",
-                 "ui", "keys", "storage", "clock", "system")
+                 "_ui", "keys", "storage", "clock", "system")
 
     def __init__(self, manifest, ui, keys, storage, clock, system):
         self.api = manifest.api
@@ -128,8 +129,12 @@ class QuickAppContext:
         self.name = manifest.name
         self.version = manifest.version
         self.manifest = manifest
-        self.ui = ui
+        self._ui = ui
         self.keys = keys
         self.storage = storage
         self.clock = clock
         self.system = system
+
+    def set_view(self, view):
+        """Publish this app's Firefly ContentView in the host page."""
+        return self._ui.set_view(view)

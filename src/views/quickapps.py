@@ -124,11 +124,11 @@ def _open_action(view, app):
 class QuickAppView(ContentView):
     """Foreground host for one running quick app.
 
-    The app publishes a Firefly control tree through ctx.ui.set_root(); this
-    view mounts it in the page body.  Focused controls receive keys first,
-    then on_key may consume an event by returning a truthy value.  Unconsumed
-    keys continue to Firefly focus navigation, Button actions and BACK.
-    on_tick is driven by the shared InputService tick.
+    The app publishes a Firefly ContentView through ctx.set_view(); this view
+    mounts it in the page body.  Focused controls receive keys first, then
+    on_key may consume an event by returning a truthy value.  Unconsumed keys
+    continue to Firefly focus navigation, Button actions and BACK.  on_tick is
+    driven by the shared InputService tick.
     """
 
     __slots__ = ("runtime", "status", "layout", "body",
@@ -169,9 +169,9 @@ class QuickAppView(ContentView):
         for child in tuple(body.children):
             body.remove(child)
             child.dispose()
-        root = runtime.ui.root
-        if root is not None:
-            body.add(root)
+        view = runtime.ui.view
+        if view is not None:
+            body.add(view)
         navigator = self.navigator
         if navigator is not None and navigator.current is self:
             navigator.focus_manager.refresh_focus()

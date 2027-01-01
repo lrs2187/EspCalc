@@ -4,8 +4,8 @@
 
 EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实体键盘、microSD、PCF8563 实时时钟，并带 2.4 GHz Wi-Fi 与 Bluetooth LE。项目以 MicroPython 为底座，当前默认入口是服务式、保留式的 Firefly UI；产品目标仍是长成可扩展的掌上「快应用」平台。
 
-> **项目状态：早期原型（2026-12-26）**
-> 硬件 bring-up、retained Firefly UI 与中文输入原型已在实板跑通；计算器本体和快应用平台还未实现。设置页提供「主题」与「关于」入口：主题页（Light / Dark / Blue LT / Blue DT）用 primary 标记当前配置的主题，按 OK 保存并应用当前焦点主题后返回设置页，按返回取消；关于页显示 UI / MicroPython / Firefly 前端 / 固件版本与许可信息，可用方向键滚动查看完整内容。Home 的「计算器 / 快应用」目前只记录动作，「主菜单」进入测试页面，「设置」进入设置页。
+> **项目状态：早期原型（2027-01-01）**
+> 硬件 bring-up、retained Firefly UI、中文输入原型与快应用 v1 已在实板跑通；计算器已实现第一版线性四则运算界面。设置页提供「主题」与「关于」入口：主题页（Light / Dark / Blue LT / Blue DT）用 primary 标记当前配置的主题，按 OK 保存并应用当前焦点主题后返回设置页，按返回取消；关于页显示 UI / MicroPython / Firefly 前端 / 固件版本与许可信息，可用方向键滚动查看完整内容。Home 的「计算器」进入线性计算器（见 [计算核心](docs/design/calc-core.md)），「快应用」进入快应用启动器，「主菜单」进入测试页面，「设置」进入设置页。
 
 | Home | 中文输入 |
 | :---: | :---: |
@@ -16,21 +16,22 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 ## 现在能做什么
 
 - **启动与页面导航**：实板从 Splash（至少显示 1 s）进入 Home，再进入测试主菜单；导航栈、焦点管理、通用消息框、输入法页，以及保存/丢弃确认框均已可用。「设置」进入设置页，主题行进入主题页：四套主题（Light / Dark / Blue LT / Blue DT）中 primary 标记当前配置里的主题，移动焦点只移动焦点环；按 OK 保存并应用当前焦点主题后关闭返回设置页，按返回取消、不保存也不应用。设置页的「关于」行（右侧显示 UI 版本）进入关于页，可用上/下键（以及 PageUp/PageDown）在 208 px 的裁剪视口内滚动正文、查看完整的许可行，返回后焦点回到该行。主题切换时已挂载控件与原生场景整体重绘，保存的主题在下次启动构建 Splash 前生效。
+- **计算器（第一版）**：Home 的「计算器」进入线性计算器页面：数字键、`.`、`+ - × ÷`、`( )`、`Ans`、`DEL/AC`、`←/→`、`PageUp/PageDown`、`↑/↓`、`EXE` 已接入，支持四则运算、括号、一元正负号、Ans 链与内存历史；状态栏显示 HasUp/HasDown/Shift/Alpha，不可用的历史方向以 38% 不透明度显示。其余科学函数/变量/格式键尚为占位，返回时如有历史会先询问是否丢弃。
 - **Firefly UI**：`src/firefly` 提供 Host 服务、Property/Binding、Control 树、Dispatcher、输入 hooks、FocusManager、NavigationView、ScrollViewer、StackPanel、Grid 与 Canvas。控件通过宽高/最小最大尺寸、margin、横纵对齐和容器 padding 参与统一 measure/arrange，只有 Canvas 显式放置子控件。setter 只标脏，Dispatcher 合并刷新；C `NativeRenderer` 按控件 clip 和脏矩形绘制，ST7789 用 `show_region` 上传变化区域，过大时回退整帧。默认启动链为 `DeviceShell` → Splash → `EspCalcApp`，旧 `firefly_ui`/`mini_apps` 包已退役。状态栏右侧状态槽统一按 Figma 几何布局，时钟使用 Regular16，中文/英文指示在 16×16 槽内居中。
-- **中文输入原型**：手选全拼，默认词库按精确词频 → 前缀补全（≥2 个字母）→ 一位 Levenshtein 模糊匹配（≥3 个字母）召回，最多显示 20 个候选；支持光标编辑、整页滚动、状态栏行号，以及 `Alpha+7` 切换中英文词库。50 个物理键中已有 23 个绑定逻辑角色，支持 `Shift`、`Alpha`，以及多击输入字母。
+- **中文输入原型**：手选全拼，默认词库按精确词频 → 前缀补全（≥2 个字母）→ 一位 Levenshtein 模糊匹配（≥3 个字母）召回，最多显示 20 个候选；支持光标编辑、整页滚动、状态栏行号，以及 `Alpha+7` 切换中英文词库。50 个物理键均已绑定逻辑角色，支持 `Shift`、`Alpha`，以及多击输入字母。
 - **板级支持**：ST7789 显示（支持局部刷新）、microSD、PCF8563 只读时钟、9×6 键盘扫描与 25 ms 去抖；中文词库位于内部 Flash，缺失时可回退 SD 卡。
 - **开发工具**：预烘字库/T9 词库/UI 资源构建脚本、逐文件回读校验的部署脚本、真实 C 主机回归和实板 bring-up/串口输入测试。
 
 ## 尚未实现与已知边界
 
-- 计算器模式（包括科学计算）和快应用加载器/框架尚未实现；设置页目前包含主题选择与关于信息。输入层已有 `InputService`、`KeyEvent`、hook 与焦点冒泡，但长按/连发/组合键尚未实现。输入法也还不是完整 IME：缺少字符选区、整句语义联想、用户词频学习、换位纠错和完整符号键等。
+- 计算器目前只实现第一版线性四则运算（+ - × ÷、括号、一元正负号、Ans、历史；见 [计算核心](docs/design/calc-core.md)），科学函数、幂、变量、SHIFT/ALPHA 副标与 MathIO 尚未实现；设置页目前包含主题选择与关于信息。输入层已有 `InputService`、`KeyEvent`、hook 与焦点冒泡，但长按/连发/组合键尚未实现。输入法也还不是完整 IME：缺少字符选区、整句语义联想、用户词频学习、换位纠错和完整符号键等。
 - 电池 ADC 与充电未测，电源部分需改板；实板 RTC 当前处于电压偏低状态，时钟显示 `--:--`，需接入正常 VBAT 后复测。
 - 键盘目前只验证了单键，尚未验证多键同时按下与鬼键；BLE 只验证了控制器启动和广播调用，未做连接与数据收发。
 - 实板回归由 raw REPL 自动注入键盘角色和白盒驱动完成，不等同于人工逐键按压、拍照或机械测试；目前没有性能达标承诺。RTC 电压低标志未清除时，新默认主循环仍回退到 `--:--`。
 
 ### 验证快照
 
-- **主机**：24 套纯主机回归，覆盖服务/保留式控件、自动 measure/arrange、StackPanel/Grid/Canvas、真实 C clip 与 golden、脏区/flush、焦点/导航/滚动、编辑器、绑定、默认入口、状态栏对齐、设置/主题/关于页与关于页滚动、RGB565/RGB666 渲染、原始键盘事件到 Button/TextField 的 EXE 激活链路，以及低层字体/T9/键盘逻辑。2027-01-01 实测 `test_*host*.py` 272 项中仅 2 项因主机缺少板端 `/sd/resources/t9/zh.t9` 文件报错；整个 `tests/` 目录 340 项中 10 项为既有的 MicroPython 硬件模块/板端词库环境依赖错误，其余通过。
+- **主机**：33 套纯主机回归 440 项全部通过，覆盖服务/保留式控件、自动 measure/arrange、StackPanel/Grid/Canvas、真实 C clip 与 golden、脏区/flush、焦点/导航/滚动、编辑器、绑定、默认入口、状态栏对齐、设置/主题/关于页与关于页滚动、RGB565/RGB666 渲染、原始键盘事件到 Button/TextField 的 EXE 激活链路、线性计算核心与计算器页面，以及低层字体/T9/键盘逻辑。复跑方法见下方「快速开始」。
 - **实板**：`0.4.0-rgb666` 固件（同时支持 RGB565/RGB666）仍在 `ota_0`；按实测反馈已将 Python UI 的 `DISPLAY_PIXEL_FORMAT` 切回 `'rgb565'`。最新 UI（设置/主题/关于页、主题说明与英文主题标签、关于页滚动、`views/settings_views/` 与 `views/common/` 包重构，以及补齐「前端」字形的烘焙资产）已重新部署到 COM4（76 文件 / 1,549,005 B，逐项 SHA 回读一致，板端已清理旧的 `/views/about.py`、`/views/theme.py` 等平铺模块）。干净启动日志 `build/rgb666-work/boot-after-about-scroll.log` 确认 `OTA_BOOT confirmed`、`DISPLAY_READY ... pixel_format=rgb565`、`HOME_INTERACTIVE 1`、`HOME_LOOP retained`、`RESET_CAPTURE_RGB565_UI_OK`，板子现运行 RGB565 渲染的 Home。
 - **固件**：MicroPython v1.29.0 自定义固件，含 `render_clip`/`render_nodes_clip`（RGB565）与 `render_nodes_clip_rgb666`（18-bit，ST7789 COLMOD 0x66）；`src/main.py` 的 `DISPLAY_PIXEL_FORMAT` 默认 `'rgb565'`，设为 `'rgb666'` 可启用实验路径。
 
@@ -107,7 +108,7 @@ python tests/test_firefly_app_host.py -v
 python tests/test_firefly_native_clip_host.py -v
 ```
 
-全部 31 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
+全部 33 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
 
 ```powershell
 $suites = @(
@@ -121,7 +122,7 @@ $suites = @(
   "test_font_runtime", "test_prebaked_font", "test_t9_lexicon", "test_t9_fuzzy",
   "test_t9_input_host", "test_t9_async_host", "test_native_ttf", "test_rtc_decoder",
   "test_settings_host", "test_settings_theme_host", "test_rgb666_host",
-  "test_quickapps_host"
+  "test_quickapps_host", "test_calc_core_host", "test_calculator_view_host"
 )
 $failed = @()
 foreach ($suite in $suites) {

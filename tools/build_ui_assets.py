@@ -33,7 +33,8 @@ ICON_SUPERSAMPLE = 4
 # the fixed-size 20 px app-button icons above.
 ICON_RESIZABLE = ROOT / 'resources' / 'fonts' / 'FluentSystemIcons' / 'FluentSystemIcons-Resizable.ttf'
 STATUS_ICON_SIZE = 16
-STATUS_ICONS = {'arrow_left': 0xE109, 'shift': 0xEA16, 'alpha': 0xF312}
+STATUS_ICONS = {'arrow_left': 0xE109, 'shift': 0xEA16, 'alpha': 0xF312,
+                'has_up': 0xE43D, 'has_down': 0xE437}
 # The 20 px outline glyphs have sub-pixel stems.  FreeType's raw 1x coverage
 # leaves the settings gear with no fully opaque pixel at all; on a light
 # RGB565 surface its strokes turn pale grey.  Measure coverage at 4x, then
@@ -54,11 +55,14 @@ HAN_SAMPLE = '龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹
 # (regular20 header, regular14 message, regular16 button labels).
 # Generic discard-confirmation dialog (regular14 message, regular16 buttons,
 # regular20 header): keep the copy in one place so all three sizes bake it.
-DIALOG_CHARS = '是否放弃修改继续编辑当前尚未确定，返回将丢失这些。？保存并退出清空文本全部内容取消输©：'
+DIALOG_CHARS = '是否放弃修改继续编辑当前尚未确定，返回将丢失这些。？保存并退出清空文本全部内容取消输©：丢弃历史记录并'
+# Calculator result-line error copy from src/calc/errors.py; the result uses
+# regular16, so keep every message in its baked fallback subset.
+CALC_ERROR_CHARS = '语法错误除数不能为零数值溢出未定义计算错误'
 FONTS = [
-    ('regular14', 14, 20, 1, ASCII + HAN14 + DIALOG_CHARS + '·×←→'),
+    ('regular14', 14, 20, 1, ASCII + HAN14 + DIALOG_CHARS + '·×÷←→'),
     # 2026-12-20 Figma: body/welcome/button labels now use EspCalc Sans 16.
-    ('regular16', 16, 23, 0, ASCII + HAN14 + HAN_SAMPLE + DIALOG_CHARS + '·×←→'),
+    ('regular16', 16, 23, 0, ASCII + HAN14 + HAN_SAMPLE + DIALOG_CHARS + CALC_ERROR_CHARS + '·×÷←→'),
     # MessageBox Header uses Regular 20 on a 29 px line.
     ('regular20', 20, 29, 0, ASCII + DIALOG_CHARS + '·×'),
     # Only bake 24/32 px glyphs actually used by the two product screens.

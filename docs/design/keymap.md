@@ -1,203 +1,123 @@
-# Figma 按键图定义与 PCB 键位对应（2026-12-19 快照）
+# Figma 按键面标、PCB 位号与逻辑角色（2027-01-01 当前稿）
 
-> 状态：**设计稿面标与实物位号对应已归档，不是已实现的键码或行为规格**。
-> 取证：2026-12-19，Figma 文件 `EspCalc` → 页面 `Board`（`#0:1`）→ 键盘框 `Keyboard`（`#1:91`）。所有内容只读，未修改 Figma 工程。
-> 键位对应：2026-12-19 另据用户提供的 PCB 位号布局图，将 50 个 Figma 图形位置与板载 `KEY3`～`KEY52` 一一对应；依据与完整索引见第 6 节。Figma 节点本身没有 `KEYn` 字段，这是版图对照结论，不是从节点自动导出。
-> [文档索引](../README.md) · [输入设计基线](input.md) · [键盘矩阵实测](../testing/keyboard.md) · [Firefly UI 原型](firefly-ui.md)
+> 状态：**当前 Figma 键面与已绑定的 50 个逻辑角色**。50 个键实例的主标／辅助标均已填写，`src/core/keyboard.py` 的 `KEY_ROLES`、`src/firefly/constants.py` 的 `KeyKind` 与 `src/firefly/platform/espcalc.py` 的 `_ROLE_TO_KIND` 均为 50 项。逻辑角色只表示键的身份；页面消费、SHIFT/ALPHA 层输出和计算器功能另行实现（见第 5 节）。
+> 取证：2027-01-01 只读查询 Figma 文件 `EspCalc` → 页面 `Board`（`#0:1`）→ 键盘框 `Keyboard`（`#1:91`）；未修改 Figma 工程。PCB `KEY3`～`KEY52`、`ROW/COL` 的对应沿用 2026-12-19 实物布局比对与[键盘矩阵实测](../testing/keyboard.md)，未改动。
+> [文档索引](../README.md) · [输入设计基线](input.md) · [键盘矩阵实测](../testing/keyboard.md) · [Firefly UI 原型](firefly-ui.md) · [布局图原件](../assets/keyboard-pcb-layout.png)
 >
-> **2026-12-31 物理键帽重排（当前生效，优先于下文 2026-12-19 设计稿快照）**：开关位置没有移动，只是重新分配了系统键的键帽与功能——上排变为 `SHIFT KEY3`、`ALPHA KEY4`、`Up KEY5`、`设置 KEY7`、`PageUp KEY8`；行间仍是 `Left KEY11`、`Right KEY6`；下排变为 `菜单 KEY9`、`返回 KEY10`、`Down KEY12`、`确定 KEY13`、`PageDown KEY14`。当前固件只把 `KEY10` 映射为 `back`、`KEY13` 映射为 `ok`；`KEY7`（设置）和 `KEY9`（菜单）仍是未绑定的占位键。下文第 2–6 节及第 7 节早期记录的 Figma 面标、表格和 `KEY9:back`/`KEY10:ok` 键码均保留为 2026-12-19 至 2026-12-20 的历史证据，不代表当前键帽与映射。工作区代码与文档已同步，并于 2026-12-31 重新部署到实板；复位后的 raw REPL 与启动日志均确认新映射生效。
->
-> **2026-12-20 当前键盘实现（§7.14）**：**ALPHA 模式下主键盘数字 `7` 切换中/英文模式**。它指下表中位置 `#3:175`、物理 `KEY33`（`ROW_5/COL_0`、主面标 `7`）的键；**不是顶部系统键 `KEY7`（当前面标为设置）**，不是字母索引。词库采用本稿 ALPHA 字母组，`7` 不编码字母；Figma 的 7 号键 ALPHA 槽在快照里仍为空白，本文不擅改稿件证据。中英文均多击手选具体拼音/拉丁字母；中文 `PinyinComposer` 默认用精确→前向补全→一位近邻从片上 `zh.t9` 召回最多20条可绘候选，OK/EXE有候选上屏、无候选EXE换行。详见 [输入设计 §当前实现](input.md#当前实现与决定2026-12-20) 和 [Firefly UI §7.14](firefly-ui.md#statusbar-theme-current)。
->
-> **当前键盘实现边界（2026-12-20 §7.14）**：[Firefly UI §7.14](firefly-ui.md#statusbar-theme-current) 的 `KEY_ROLES` 映射 **23/50 个绑定角色**：`KEY3:shift`、`KEY4:alpha`、`KEY5:up`、`KEY6:right`、`KEY8:page_up`、`KEY14:page_down`、`KEY10:back`、`KEY13:ok`、`KEY11:left`、`KEY12:down`、`KEY36:del`、`KEY37:ac`、`KEY52:exe`，以及 `KEY33/34/35/38/39/40/43/44/45/48 → digit7/8/9/4/5/6/1/2/3/0`；其余 **27** 键仍未分配逻辑角色（`tools/board_keys` PySide6 桌面工具可点全部50键，21绑定+2新增页键发D/U，27未绑定走无UI动作的键探针并真实回HOME_KEY_IGNORED）。物理键经 `KEY_ROLES → HOME_LOGICAL_KEYS` 保持自然方向：Home/Menu/对话框移动焦点；InputMethod左右有候选轮选/无候选移光标，上下按视觉行列移光标；KEY8/14在编辑器整页滚动并携带光标；OK与EXE都可触发auto Button（不对auto TextField生效）。编辑器内中文与英文同样多击选字母（≤500 ms回绕、换键/超时下一字母、Shift大写）。中文默认候选分层召回（精确→前缀→一位插删替），OK/EXE有候选插入并清组字，无候选EXE换行，KEY8/14整页；DEL组字删末字母否则退格，Back先清组字，AC确认清空。Ln显示绝对视觉行，草稿上限128视觉行、可见6行。四状态指示默认隐藏仅激活项显示；Shift/Alpha独立锁存，Alpha+7切语言并清组字。未实现：长按/连发、符号副标、底部X/Y/Z行为、其余27键统一事件层/逻辑、英文预测/联想、换位/语义匹配。
+> 历史：2026-12-19 首次记录时系统键帽、18 个符号键空位和底行占位均为旧稿；2026-12-31 实体键盘换帽（Back→KEY10、OK→KEY13、设置=KEY7、菜单=KEY9）；2027-01-01 将 Figma 当前稿的全部面标同步入文档与 50 键逻辑映射。旧稿的 `KEY9:back`、`KEY10:ok`、空符号键等描述不再代表当前状态。
 
-## 1. 这份记录是什么
+## 1. 层语义与抄录约定
 
-`Keyboard` 框内共 **50 个 `PcbButton` 实例**：系统键 12 个、符号键 18 个、主键盘 20 个。本文逐键抄录当前 Figma 已填写的主标和辅助标，不补写空白键，也不按常见计算器或标准 T9 映射纠正稿件；第 3～5 节给出 Figma 位置、面标与 PCB 位号的对照，第 6 节提供按硬件位号查找的完整索引。
+`Keyboard` 框内共 **50 个 `PcbButton` 实例**：系统键 12 个、符号键 18 个、主键盘 20 个。
 
-按设计者对槽位的说明区分输入层：
+- **Content / 主标**：键面中央的主要字符或图标。`KEY_ROLES` 的角色名取自主标（如 `KEY41:mul`、`KEY51:format`）。
+- **ALPHA 内容**：Figma 辅助槽中的 ALPHA 层内容。1～9 数字键的字母组挂在名为 `LT` 的槽，底行 0／./×10■ 的 `X/Y/Z` 挂在名为 `RT2` 的槽；本文按设计语义称 ALPHA，不改写图层名。
+- **SHIFT 内容**：其余 `LT` 辅助槽中的符号或功能名，例如 `%`、`Abs`、`nPr`、`nCr`、`π`、`∠`、`i`、`拆解`、`≈`、`e`、`log`、`ln`、反三角等。
+- 主标或辅助标只是图例，不等于在所有模式下都输出该内容；`SHIFT`/`ALPHA` 的层选择由消费页面解析。
+- 下表按纯文本抄录稿件文字；上下标、斜体等排版以 Figma 为准。`×` 为 U+00D7，`÷` 为 U+00F7，`π` 为 U+03C0，`∠` 为 U+2220，`≈` 为 U+2248；`-` 为 ASCII 连字符，`.` 为 ASCII 句点。
 
-- **Content / 主标**：键面中央的主要字符或图标；这是面标，不等于在某种模式下一定输出它。
-- **ALPHA 内容**：Figma 的 RT 辅助槽（含 1～9 键的 ALPHA 槽位）用于 ALPHA 模式输出；当前稿中的数字键字母组和底行的 `X`、`Y`、`Z` 按此归类。
-- **SHIFT 内容**：其他 LT/RT 辅助槽一般是 SHIFT 层输出的符号或功能名，例如 `%`、`Abs`、`≈`、`π`、`∠`、`i`。主标或空白栏不据此自动推导行为。
-
-“空白／未填”只表示该 SLOT 当前没有文字，**不是按键实例缺失，也不表示功能被删除**。
-
-## 2. 一眼看全稿
-
-下面是按 Figma 位置整理的示意，非等比例；图标用文字近似，方括号内的 `KEYn` 是对应的 PCB 位号。精确文字和节点 ID 见后面的表。
+## 2. 当前稿一眼看全
 
 ```text
 系统键（12；Left / Right 夹在上下两排之间，不是第二排）
-上排： [SHIFT ↑ KEY3] [ALPHA T KEY4]      [Up ^ KEY5]       [≡ 菜单 KEY7]    [PageUp ⇈ KEY8]
-行间：                              [Left < KEY11] [Right > KEY6]
-下排： [返回 ↶ KEY9]  [确定 ✓ KEY10]      [Down v KEY12]     [⚙ 设置 KEY13]   [PageDown ⇊ KEY14]
+上排： [SHIFT ↑ KEY3] [ALPHA T KEY4]  [Up ^ KEY5]   [设置 ⚙ KEY7]  [PageUp ⇈ KEY8]
+行间：                        [Left < KEY11] [Right > KEY6]
+下排： [菜单 ≡ KEY9]  [返回 ↶ KEY10]  [Down v KEY12]  [确定 ✓ KEY13]  [PageDown ⇊ KEY14]
 
-符号键（18）：3 行 × 6 列，全部为空白占位
- [空 KEY15] [空 KEY16] [空 KEY17] [空 KEY18] [空 KEY19] [空 KEY20]
- [空 KEY21] [空 KEY22] [空 KEY23] [空 KEY24] [空 KEY25] [空 KEY26]
- [空 KEY27] [空 KEY28] [空 KEY29] [空 KEY30] [空 KEY31] [空 KEY32]
+符号键（18；3 行 × 6 列，主标 | 辅助标）
+ [Ans|PreAns KEY15] [VAR KEY16]   [f(x) KEY17]  [目录 KEY18]  [工具 KEY19]  [∫■■■|dx… KEY20]
+ [x|° ′ ″ KEY21]   [分数|带分数 KEY22] [√◫|■√■ KEY23] [x■|x-1 KEY24] [x2|log KEY25] [log■□|ln KEY26]
+ [(-)|e KEY27]     [sin|sin-1 KEY28] [cos|cos-1 KEY29] [tan|tan-1 KEY30] [(|= KEY31]  [)|, KEY32]
 
-主键盘（20）
-                   ABC         DEF
- [ 7 KEY33 ]     [ 8 KEY34 ]  [ 9 KEY35 ]   [ DEL KEY36 ] [ AC KEY37 ]
-                   GHI         JKL         MNO
- [ 4 KEY38 ]     [ 5 KEY39 ]  [ 6 KEY40 ]   [ × % KEY41 ] [ ÷ Abs KEY42 ]
-                   PQRS        TUV         WXYZ
- [ 1 KEY43 ]     [ 2 KEY44 ]  [ 3 KEY45 ]   [ + KEY46 ]   [ - KEY47 ]
- π X             ∠ Y         i Z                         ≈
- [0 X KEY48]     [. Y KEY49]  [Z KEY50]     [空位 KEY51]  [EXE ≈ KEY52]
+主键盘（20；主标 | 辅助标）
+ [7 | 中英 KEY33] [8 | ABC KEY34] [9 | DEF KEY35] [DEL KEY36]      [AC KEY37]
+ [4 | GHI KEY38]  [5 | JKL KEY39] [6 | MNO KEY40] [× | % KEY41]    [÷ | Abs KEY42]
+ [1 | PQRS KEY43] [2 | TUV KEY44] [3 | WXYZ KEY45] [+ | nPr KEY46]  [- | nCr KEY47]
+ [0 | π, X KEY48] [. | ∠, Y KEY49] [×10■ | i, Z KEY50] [格式 | 拆解 KEY51] [EXE | ≈ KEY52]
 ```
 
-注意：主键盘上方的 `ABC`、`DEF` 等属于 ALPHA 内容；`π X`、`∠ Y`、`i Z` 中前者是 SHIFT 符号、后者是 ALPHA 内容。`%`、`Abs`、`≈` 是 SHIFT 副标。示意中“空位”是完全没有文字的占位。
+数字键 1～9 的辅标是 ALPHA 字母组（7 为中英切换）；0／./×10■ 同时有 SHIFT 符号与 ALPHA 字母；其余符号副标均属 SHIFT 槽。
 
-## 3. 系统键：12 个图形／图标键
+## 3. 系统键（12）
 
-这一块是 Figma `System` 分组（`#1:205`），不是主数字区。除中文标签外，键面还带 Fluent 图标；下面用图标形状描述，不抄字体私有区码点。按用户提供的 PCB 图，上排从左到右是 `KEY3、KEY4、KEY5、KEY7、KEY8`；夹在两排之间的是左边 `KEY11`、右边 `KEY6`；下排是 `KEY9、KEY10、KEY12、KEY13、KEY14`。
+Figma `System` 分组（`#1:205`）。上排从左到右为 `KEY3、KEY4、KEY5、KEY7、KEY8`；行间左 `KEY11`、右 `KEY6`；下排 `KEY9、KEY10、KEY12、KEY13、KEY14`。
 
-**排布分三层，但不是三条等高的整行**：上排有 5 键，下排有 5 键；`Left <`、`Right >` 是夹在上下两排中间的 2 个行间键，左右分居中央 `Up`/`Down` 轴的两侧，不归属于第二排。Figma 包围盒也体现这一点：上排五键的 y 范围到 69，下排从 y=75 开始；`Left`/`Right` 是较矮的 8×6 键，y=71～76，纵向处于两排之间。
-
-| Figma 实例 | PCB 位号 | 排布 | 位置 `(x,y)` | 图层名 | 主图标 | 文字标签 |
+| Figma 实例 | KEY | 电气 | 位置 `(x,y)` | 主标 / 图标 | 逻辑 role | 当前固件消费 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `#1:186` | `KEY3` | 上排 | `(6,61)` | Shift | 实心向上箭头 | `SHIFT` |
-| `#1:92` | `KEY4` | 上排 | `(18,61)` | Alpha | 大写字母 T 形图标 | `ALPHA` |
-| `#1:154` | `KEY5` | 上排 | `(36,64)` | Up | 单向上折线箭头 | — |
-| `#1:126` | `KEY7` | 上排 | `(54,61)` | Menu | 列表图标 | `菜单` |
-| `#1:140` | `KEY8` | 上排 | `(66,64)` | PageUp | 双向上折线 | — |
-| `#1:168` | `KEY11` | **行间** | `(28,71)` | Left | 向左折线箭头 | — |
-| `#1:175` | `KEY6` | **行间** | `(44,71)` | Right | 向右折线箭头 | — |
-| `#1:193` | `KEY9` | 下排 | `(6,75)` | Back | 回转箭头 | `返回` |
-| `#1:200` | `KEY10` | 下排 | `(18,75)` | Ok | 圆圈内对勾 | `确定` |
-| `#1:161` | `KEY12` | 下排 | `(36,78)` | Down | 单向下折线箭头 | — |
-| `#1:133` | `KEY13` | 下排 | `(54,75)` | Settings | 齿轮 | `设置` |
-| `#1:147` | `KEY14` | 下排 | `(66,78)` | PageDown | 双向下折线 | — |
+| `#1:186` | `KEY3` | `ROW_0/COL_0` | `(6,61)` | 实心向上箭头 + `SHIFT` | `shift` | 输入法/文本编辑 Shift 锁存 |
+| `#1:92` | `KEY4` | `ROW_0/COL_1` | `(18,61)` | T 形图标 + `ALPHA` | `alpha` | 输入法/文本编辑 Alpha 锁存 |
+| `#1:154` | `KEY5` | `ROW_0/COL_2` | `(36,64)` | 单向上折线（Up） | `up` | 焦点/光标/历史向上；计算器浏览上一条历史 |
+| `#1:133` | `KEY7` | `ROW_0/COL_4` | `(54,61)` | 齿轮 + `设置` | `settings` | 无页面消费（占位） |
+| `#1:140` | `KEY8` | `ROW_0/COL_5` | `(66,64)` | 双向上折线（PageUp） | `page_up` | 文本编辑器整页上滚；计算器光标到最前 |
+| `#1:168` | `KEY11` | `ROW_1/COL_2` | `(28,71)` | 向左折线（Left） | `left` | 焦点/光标向左 |
+| `#1:175` | `KEY6` | `ROW_0/COL_3` | `(44,71)` | 向右折线（Right） | `right` | 焦点/光标向右 |
+| `#1:126` | `KEY9` | `ROW_1/COL_0` | `(6,75)` | 列表图标 + `菜单` | `menu` | 无页面消费（占位） |
+| `#1:193` | `KEY10` | `ROW_1/COL_1` | `(18,75)` | 回转箭头 + `返回` | `back` | 导航返回/页面返回处理 |
+| `#1:161` | `KEY12` | `ROW_1/COL_3` | `(36,78)` | 单向下折线（Down） | `down` | 焦点/光标/历史向下；计算器浏览下一条历史/恢复草稿 |
+| `#1:200` | `KEY13` | `ROW_1/COL_4` | `(54,75)` | 圆圈内对勾 + `确定` | `ok` | 确认/激活 |
+| `#1:147` | `KEY14` | `ROW_1/COL_5` | `(66,78)` | 双向下折线（PageDown） | `page_down` | 文本编辑器整页下滚；计算器光标到最后 |
 
-- 六个小标签的实际大写／中文写法是：`SHIFT`、`ALPHA`、`菜单`、`返回`、`确定`、`设置`。
-- `PageUp` 与 `PageDown` 是两个独立实例，位于最右列的上下端；仅在视觉上可以读成一条竖长翻页区。
-- `Left`/`Right` 夹在上下排之间，与 `Up` 在上、`Down` 在下共同构成中间的十字方向簇；上排的 `Alpha` 与 `Menu` 之间、下排的 `Ok` 与 `Settings` 之间留出的就是这组行间箭头的位置。它们不是按 `KEYn` 序号相邻摆放：物理 `KEY11` 是 Left、`KEY6` 是 Right。
-- 四个方向键有独立旁证：原理图位号注释本来就是 `KEY5 UP`、`KEY6 RIGHT`、`KEY11 LEFT`、`KEY12 DOWN`，与 PCB 布局图读出的方位完全一致。注意这是 Figma 的**方向键角色**；早期 Home 试验曾把物理 Right（`KEY6`）当“确认”，当前源码已校正为 `KEY6:right`、`KEY10:back`、`KEY13:ok`、`KEY52:exe`（2026-12-31 键帽重排），见第 7 节。
+四个方向键与原理图注释 `KEY5 UP / KEY6 RIGHT / KEY11 LEFT / KEY12 DOWN` 一致。
 
-## 4. 符号键：18 个待定空位
+## 4. 符号键（18）与主键盘（20）
 
-Figma `Symbols` 分组（`#2:65`）为 3 行 × 6 列，均为 `PcbButton` 的小号实例（`Extra=Single, Size=Small`）；每个实例的主 SLOT 和辅助 SLOT **均未填任何字**。PCB 图在这块区域同样有 3 行 × 6 列共 18 个键框，自上而下是 `KEY15`～`KEY20`、`KEY21`～`KEY26`、`KEY27`～`KEY32`，每行按从左到右与 Figma 的列一一对应。
+符号区 `Symbols`（`#2:65`）为 3 行 × 6 列小号键：x=6,18,30,42,54,66；y=84,93,102。主区 `Main`（`#3:169`）为 4 行 × 5 列大号键：x=5,20,35,50,65；y=111,122,133,144。下表每键精确抄录主标与辅助标（`—` 表示该槽无文字）。
 
-| Figma 行 | x=6 | x=18 | x=30 | x=42 | x=54 | x=66 |
+| KEY | 电气 | Figma 实例 | 位置 `(x,y)` | 主标（Content） | 辅助标（槽） | 逻辑 role |
 | --- | --- | --- | --- | --- | --- | --- |
-| y=84 | `#2:134` · `KEY15` 空 | `#2:133` · `KEY16` 空 | `#2:132` · `KEY17` 空 | `#2:131` · `KEY18` 空 | `#2:130` · `KEY19` 空 | `#2:129` · `KEY20` 空 |
-| y=93 | `#2:154` · `KEY21` 空 | `#2:153` · `KEY22` 空 | `#2:152` · `KEY23` 空 | `#2:151` · `KEY24` 空 | `#2:150` · `KEY25` 空 | `#2:149` · `KEY26` 空 |
-| y=102 | `#2:68` · `KEY27` 空 | `#2:69` · `KEY28` 空 | `#2:70` · `KEY29` 空 | `#2:71` · `KEY30` 空 | `#2:72` · `KEY31` 空 | `#2:73` · `KEY32` 空 |
+| `KEY15` | `ROW_2/COL_0` | `#2:134` | `(6,84)` | `Ans` | `PreAns`（ALPHA） | `ans` |
+| `KEY16` | `ROW_2/COL_1` | `#2:133` | `(18,84)` | `VAR` | — | `var` |
+| `KEY17` | `ROW_2/COL_2` | `#2:132` | `(30,84)` | `f(x)` | — | `func` |
+| `KEY18` | `ROW_2/COL_3` | `#2:131` | `(42,84)` | `目录` | — | `catalog` |
+| `KEY19` | `ROW_2/COL_4` | `#2:130` | `(54,84)` | `工具` | — | `tools` |
+| `KEY20` | `ROW_2/COL_5` | `#2:129` | `(66,84)` | `∫■■■` | `dx ------■ dy`（SHIFT，积分上下限样式） | `integral` |
+| `KEY21` | `ROW_3/COL_0` | `#2:154` | `(6,93)` | `x` | `° ′ ″`（SHIFT） | `x` |
+| `KEY22` | `ROW_3/COL_1` | `#2:153` | `(18,93)` | `■ / ■`（分数） | 带分数 `■ ■/■`（SHIFT） | `frac` |
+| `KEY23` | `ROW_3/COL_2` | `#2:152` | `(30,93)` | `√■` | `■√■`（SHIFT） | `sqrt` |
+| `KEY24` | `ROW_3/COL_3` | `#2:151` | `(42,93)` | `x■` | `x-1`（SHIFT） | `pow` |
+| `KEY25` | `ROW_3/COL_4` | `#2:150` | `(54,93)` | `x2` | `log`（SHIFT） | `square` |
+| `KEY26` | `ROW_3/COL_5` | `#2:149` | `(66,93)` | `log■□` | `ln`（SHIFT） | `log` |
+| `KEY27` | `ROW_4/COL_0` | `#2:68` | `(6,102)` | `(-)` | `e`（SHIFT） | `neg` |
+| `KEY28` | `ROW_4/COL_1` | `#2:69` | `(18,102)` | `sin` | `sin-1`（SHIFT） | `sin` |
+| `KEY29` | `ROW_4/COL_2` | `#2:70` | `(30,102)` | `cos` | `cos-1`（SHIFT） | `cos` |
+| `KEY30` | `ROW_4/COL_3` | `#2:71` | `(42,102)` | `tan` | `tan-1`（SHIFT） | `tan` |
+| `KEY31` | `ROW_4/COL_4` | `#2:72` | `(54,102)` | `(` | `=`（SHIFT） | `lparen` |
+| `KEY32` | `ROW_4/COL_5` | `#2:73` | `(66,102)` | `)` | `,`（SHIFT） | `rparen` |
+| `KEY33` | `ROW_5/COL_0` | `#3:175` | `(5,111)` | `7` | `中英`（ALPHA；语言切换） | `digit7` |
+| `KEY34` | `ROW_5/COL_1` | `#3:174` | `(20,111)` | `8` | `ABC`（ALPHA） | `digit8` |
+| `KEY35` | `ROW_5/COL_2` | `#3:173` | `(35,111)` | `9` | `DEF`（ALPHA） | `digit9` |
+| `KEY36` | `ROW_5/COL_3` | `#3:172` | `(50,111)` | `DEL` | — | `del` |
+| `KEY37` | `ROW_5/COL_4` | `#3:171` | `(65,111)` | `AC` | — | `ac` |
+| `KEY38` | `ROW_6/COL_0` | `#3:243` | `(5,122)` | `4` | `GHI`（ALPHA） | `digit4` |
+| `KEY39` | `ROW_6/COL_1` | `#3:242` | `(20,122)` | `5` | `JKL`（ALPHA） | `digit5` |
+| `KEY40` | `ROW_6/COL_2` | `#3:241` | `(35,122)` | `6` | `MNO`（ALPHA） | `digit6` |
+| `KEY41` | `ROW_6/COL_3` | `#3:240` | `(50,122)` | `×` | `%`（SHIFT） | `mul` |
+| `KEY42` | `ROW_6/COL_4` | `#3:239` | `(65,122)` | `÷` | `Abs`（SHIFT） | `div` |
+| `KEY43` | `ROW_7/COL_0` | `#3:209` | `(5,133)` | `1` | `PQRS`（ALPHA） | `digit1` |
+| `KEY44` | `ROW_7/COL_1` | `#3:208` | `(20,133)` | `2` | `TUV`（ALPHA） | `digit2` |
+| `KEY45` | `ROW_7/COL_2` | `#3:207` | `(35,133)` | `3` | `WXYZ`（ALPHA） | `digit3` |
+| `KEY46` | `ROW_7/COL_3` | `#3:206` | `(50,133)` | `+` | `nPr`（SHIFT） | `add` |
+| `KEY47` | `ROW_7/COL_4` | `#3:205` | `(65,133)` | `-` | `nCr`（SHIFT） | `sub` |
+| `KEY48` | `ROW_8/COL_0` | `#2:107` | `(5,144)` | `0` | `π`（SHIFT）；`X`（ALPHA） | `digit0` |
+| `KEY49` | `ROW_8/COL_1` | `#2:112` | `(20,144)` | `.` | `∠`（SHIFT）；`Y`（ALPHA） | `dot` |
+| `KEY50` | `ROW_8/COL_2` | `#2:116` | `(35,144)` | `×10■` | `i`（SHIFT）；`Z`（ALPHA） | `exp10` |
+| `KEY51` | `ROW_8/COL_3` | `#2:120` | `(50,144)` | `格式` | `拆解`（SHIFT） | `format` |
+| `KEY52` | `ROW_8/COL_4` | `#2:124` | `(65,144)` | `EXE` | `≈`（SHIFT） | `exe` |
 
-这 18 个位置已经画了灰色键形，但当前设计稿没有告诉我们应该刻什么字符；因此文档只记作待定，不把它们写成括号、函数或运算符。
+## 5. 逻辑角色与实现边界（2027-01-01）
 
-## 5. 主键盘：4 行 × 5 列
+- **50/50 已绑定**：`KEY3`～`KEY52` 全部在 `src/core/keyboard.py` 的 `KEY_ROLES` 中有唯一角色；`HOME_LOGICAL_KEYS` 是这 50 个角色的恒等映射；`KeyKind` 有 50 个同名常量，`EspCalcKeyboard._ROLE_TO_KIND` 为 50 项一一对应。`Row/Col` GPIO、去抖、单键锁存逻辑未改。
+- **角色取主标**：各键的 ALPHA/SHIFT 图例不改写基础角色。例如 `KEY48` 即使 ALPHA 图例是 `X`，其 role 仍是 `digit0`；`KEY41` 的 SHIFT `%`、`KEY46/47` 的 `nPr/nCr`、`KEY51` 的 `拆解` 等副标行为尚未实现。
+- **ALPHA 下 `X`/`Y`/`Z`**：2027-01-01 用户确认 `KEY48/49/50` 的 ALPHA 图例是变量。当前固定角色仍为 `digit0/dot/exp10`，变量系统与 ALPHA 层输出尚未实现。
+- **页面消费**：现有输入法/文本编辑只消费 `shift/alpha/方向键/翻页键/del/ac/digit*/ok/exe/back` 等原有语义；导航消费 `back` 等。新增的计算器页面（`src/views/calculator.py`，2027-01-01 第一版）消费 `digit0..9/dot/add/sub/mul/div/neg/lparen/rparen/ans/del/ac/left/right/page_up/page_down/up/down/exe/ok`；其中 `page_up/page_down` 通过页面的 `handle_page_key` 钩子接管到首/尾，其余页面未实现该钩子时仍按原 4 次方向键处理。`shift/alpha/settings/menu/var/func/catalog/tools/integral/x/frac/sqrt/pow/square/log/sin/cos/tan/exp10/format` 在计算器中仍为占位（忽略且不改变状态）；不消费该角色的页面会忽略它，不存在按角色名猜测输出的行为。
+- **输入法相关**：ALPHA 多击字母组按稿件：`1 PQRS / 2 TUV / 3 WXYZ / 4 GHI / 5 JKL / 6 MNO / 8 ABC / 9 DEF`；`KEY33`（主键盘 7）在 ALPHA 下切换中/英文，不是字母；`0` 仍直出数字。详见 [输入设计](input.md) 与 [Firefly UI](firefly-ui.md)。
+- **未实现**：SHIFT/ALPHA 符号副标（`%`、`Abs`、`nPr`、`nCr`、`π`、`∠`、`i`、`e`、反三角、`log/ln`、`拆解`、`≈`、`=`、`,` 等）、变量 `X/Y/Z`、长按/连发/组合键、设置页与菜单页入口动作，以及计算器的科学函数/幂/变量/MathIO（第一版线性四则运算见 [计算核心](calc-core.md)）。`KEY7`（设置）与 `KEY9`（菜单）已绑定角色，但没有页面按键消费，仍是占位。
 
-`Main` 分组（`#3:169`）全部是大号 `PcbButton`（`Extra=Single` 或 `Extra=Multi`，`Size=Large`），主标在 Content，辅助标在键面上方的小字槽。下表每格列“主标；ALPHA；SHIFT”，`—` 表示该稿未填。字符按原样抄录。
+## 6. 取证来源与更新记录
 
-PCB 图底部也是 4 行 × 5 列，竖直朝向与 Figma 一致：最上行对应 Figma `y=111`，最下行对应 `y=144`；每行从左到右如下。硬件位号是 `KEY33`～`KEY52`（都在 `COL_0`～`COL_4`，没有 `COL_5` 键）。
-
-| Figma 行（y） | x=5 → PCB | x=20 → PCB | x=35 → PCB | x=50 → PCB | x=65 → PCB |
-| --- | --- | --- | --- | --- | --- |
-| y=111（第 1 行） | `KEY33` | `KEY34` | `KEY35` | `KEY36` | `KEY37` |
-| y=122（第 2 行） | `KEY38` | `KEY39` | `KEY40` | `KEY41` | `KEY42` |
-| y=133（第 3 行） | `KEY43` | `KEY44` | `KEY45` | `KEY46` | `KEY47` |
-| y=144（第 4 行） | `KEY48` | `KEY49` | `KEY50` | `KEY51` | `KEY52` |
-
-| 行（Figma y） | 第 1 列 x=5 | 第 2 列 x=20 | 第 3 列 x=35 | 第 4 列 x=50 | 第 5 列 x=65 |
-| --- | --- | --- | --- | --- | --- |
-| y=111 | `#3:175` 主 **7**；ALPHA —；SHIFT — | `#3:174` 主 **8**；ALPHA `ABC`；SHIFT — | `#3:173` 主 **9**；ALPHA `DEF`；SHIFT — | `#3:172` 主 **DEL**；ALPHA —；SHIFT — | `#3:171` 主 **AC**；ALPHA —；SHIFT — |
-| y=122 | `#3:243` 主 **4**；ALPHA `GHI`；SHIFT — | `#3:242` 主 **5**；ALPHA `JKL`；SHIFT — | `#3:241` 主 **6**；ALPHA `MNO`；SHIFT — | `#3:240` 主 **×**；ALPHA —；SHIFT `%` | `#3:239` 主 **÷**；ALPHA —；SHIFT `Abs` |
-| y=133 | `#3:209` 主 **1**；ALPHA `PQRS`；SHIFT — | `#3:208` 主 **2**；ALPHA `TUV`；SHIFT — | `#3:207` 主 **3**；ALPHA `WXYZ`；SHIFT — | `#3:206` 主 **+**；ALPHA —；SHIFT — | `#3:205` 主 **-**；ALPHA —；SHIFT — |
-| y=144 | `#2:107` 主 **0**；ALPHA `X`；SHIFT `π` | `#2:112` 主 **.**；ALPHA `Y`；SHIFT `∠` | `#2:116` 主 **空**；ALPHA `Z`；SHIFT `i` | `#2:120` 主 **空**；ALPHA —；SHIFT — | `#2:124` 主 **EXE**；ALPHA —；SHIFT `≈` |
-
-### 5.1 按层汇总当前已填内容
-
-- **主标**：`7 8 9 DEL AC` / `4 5 6 × ÷` / `1 2 3 + -` / `0 . （空） （空） EXE`。
-- **ALPHA 内容**：`1→PQRS`、`2→TUV`、`3→WXYZ`、`4→GHI`、`5→JKL`、`6→MNO`、`7→未填`、`8→ABC`、`9→DEF`，底行 `0→X`、`.`→`Y`、第 3 列空主标键→`Z`。
-- **ALPHA 模式数字 7 的约定（不是 Figma 印刷内容）**：主键盘数字 `7`（`KEY33`）切换中/英文模式，不是候选字母或顶部系统键 `KEY7`（当前面标为设置）。§7.13 已将它接入真实输入与中/英状态：中文数字组先手选拼音字母再查询真实词条/上屏（§7.14默认精确→前缀→一位近邻最多20条），切换语言会清未上屏组字；稿件 ALPHA 槽面标记录保持不变。
-- **SHIFT 副标**：`×→%`、`÷→Abs`、`0→π`、`.`→`∠`、第 3 列空主标键→`i`、`EXE→≈`。其余键未在该稿填写 SHIFT 输出。
-- 底行第 3 列是有两个辅助标的中间键：没有自己的主标，左上是 SHIFT `i`，右上是 ALPHA `Z`；底行第 4 列是连辅助标也没有的完整空位。
-
-精确字符：`×` 是 U+00D7，`÷` 是 U+00F7，`π` 是 U+03C0，`∠` 是 U+2220，`≈` 是 U+2248；`-` 是普通 ASCII 连字符，`.` 是 ASCII 句点。
-
-## 6. 实物键盘索引：PCB KEYn ↔ Figma ↔ 电气矩阵
-
-用户提供的 PCB 布局图如下（2026-12-19；原图已随文档保全为 [keyboard-pcb-layout.png](../assets/keyboard-pcb-layout.png)，526×706、SHA-256 `56f1e3ab8f8491f8f1e18ad8a6a5a469681513ac3f9258d8bb43e8aebcc91a43`）。它给的是**物理位置和位号**，不直接给电气连通关系。
-
-![EspCalc PCB 按键位号布局图](../assets/keyboard-pcb-layout.png)
-
-对应方法：把 PCB 截图中每个灰色键框的**中心**按整块键盘的范围线性归一化到 Figma `Keyboard` 的 72×96 坐标，再与 Figma 50 个实例的框中心作最近邻匹配；50 个最佳匹配互不重复、恰好覆盖全部实例。最佳距离最大 4.52 个归一化单位，且每个第二候选比其最佳至少远 4.5 个单位。实物框均为约 47×48 px，不能按截图键框大小区分 Figma 的 Large/Small，因此用的是相对位置与区域拓扑。随后与 LCEDA 网表的 `KEYn→ROW/COL` 及原理图的四个方向键注释交叉核对：由布局分出的“三块”（上 12、空 18、下 20）与 Figma 的 System/Symbols/Main 完全一致，没有冲突。
-
-**查表说明**：这是从硬件位号反查当前设计面标的完整索引；下方 `ROW_n / COL_m` 来自已实测的[键盘矩阵实测](../testing/keyboard.md)，GPIO 到行/列的对应也在该页。`ALPHA` / `SHIFT` 仍只是本文第 1 节说明的设计槽位语义，不是已经实现的模式；2026-12-20 新增的“ALPHA 下数字 7 切换中英文”是规划，非键面文字或已实现键码。
-
-| PCB 位号 | 电气行列 | Figma 实例 | Figma 位置 · 当前面标 |
-| --- | --- | --- | --- |
-| `KEY3` | `ROW_0` / `COL_0` | `#1:186` | System 上排 · Shift；实心向上箭头 + `SHIFT` |
-| `KEY4` | `ROW_0` / `COL_1` | `#1:92` | System 上排 · Alpha；T 形图标 + `ALPHA` |
-| `KEY5` | `ROW_0` / `COL_2` | `#1:154` | System 上排 · Up；单向上折线（原理图注释 `UP`） |
-| `KEY6` | `ROW_0` / `COL_3` | `#1:175` | System 行间右 · Right；向右折线（原理图注释 `RIGHT`） |
-| `KEY7` | `ROW_0` / `COL_4` | `#1:126` | System 上排 · Menu；列表图标 + `菜单` |
-| `KEY8` | `ROW_0` / `COL_5` | `#1:140` | System 上排 · PageUp；双向上折线 |
-| `KEY9` | `ROW_1` / `COL_0` | `#1:193` | System 下排 · Back；回转箭头 + `返回` |
-| `KEY10` | `ROW_1` / `COL_1` | `#1:200` | System 下排 · Ok；圆圈对勾 + `确定` |
-| `KEY11` | `ROW_1` / `COL_2` | `#1:168` | System 行间左 · Left；向左折线（原理图注释 `LEFT`） |
-| `KEY12` | `ROW_1` / `COL_3` | `#1:161` | System 下排 · Down；单向下折线（原理图注释 `DOWN`） |
-| `KEY13` | `ROW_1` / `COL_4` | `#1:133` | System 下排 · Settings；齿轮 + `设置` |
-| `KEY14` | `ROW_1` / `COL_5` | `#1:147` | System 下排 · PageDown；双向下折线 |
-| `KEY15` | `ROW_2` / `COL_0` | `#2:134` | Symbols 第1行第1列 · 空（主/副 SLOT 未填） |
-| `KEY16` | `ROW_2` / `COL_1` | `#2:133` | Symbols 第1行第2列 · 空（主/副 SLOT 未填） |
-| `KEY17` | `ROW_2` / `COL_2` | `#2:132` | Symbols 第1行第3列 · 空（主/副 SLOT 未填） |
-| `KEY18` | `ROW_2` / `COL_3` | `#2:131` | Symbols 第1行第4列 · 空（主/副 SLOT 未填） |
-| `KEY19` | `ROW_2` / `COL_4` | `#2:130` | Symbols 第1行第5列 · 空（主/副 SLOT 未填） |
-| `KEY20` | `ROW_2` / `COL_5` | `#2:129` | Symbols 第1行第6列 · 空（主/副 SLOT 未填） |
-| `KEY21` | `ROW_3` / `COL_0` | `#2:154` | Symbols 第2行第1列 · 空（主/副 SLOT 未填） |
-| `KEY22` | `ROW_3` / `COL_1` | `#2:153` | Symbols 第2行第2列 · 空（主/副 SLOT 未填） |
-| `KEY23` | `ROW_3` / `COL_2` | `#2:152` | Symbols 第2行第3列 · 空（主/副 SLOT 未填） |
-| `KEY24` | `ROW_3` / `COL_3` | `#2:151` | Symbols 第2行第4列 · 空（主/副 SLOT 未填） |
-| `KEY25` | `ROW_3` / `COL_4` | `#2:150` | Symbols 第2行第5列 · 空（主/副 SLOT 未填） |
-| `KEY26` | `ROW_3` / `COL_5` | `#2:149` | Symbols 第2行第6列 · 空（主/副 SLOT 未填） |
-| `KEY27` | `ROW_4` / `COL_0` | `#2:68` | Symbols 第3行第1列 · 空（主/副 SLOT 未填） |
-| `KEY28` | `ROW_4` / `COL_1` | `#2:69` | Symbols 第3行第2列 · 空（主/副 SLOT 未填） |
-| `KEY29` | `ROW_4` / `COL_2` | `#2:70` | Symbols 第3行第3列 · 空（主/副 SLOT 未填） |
-| `KEY30` | `ROW_4` / `COL_3` | `#2:71` | Symbols 第3行第4列 · 空（主/副 SLOT 未填） |
-| `KEY31` | `ROW_4` / `COL_4` | `#2:72` | Symbols 第3行第5列 · 空（主/副 SLOT 未填） |
-| `KEY32` | `ROW_4` / `COL_5` | `#2:73` | Symbols 第3行第6列 · 空（主/副 SLOT 未填） |
-| `KEY33` | `ROW_5` / `COL_0` | `#3:175` | Main 第1行第1列 · 主 `7` |
-| `KEY34` | `ROW_5` / `COL_1` | `#3:174` | Main 第1行第2列 · 主 `8`；ALPHA `ABC` |
-| `KEY35` | `ROW_5` / `COL_2` | `#3:173` | Main 第1行第3列 · 主 `9`；ALPHA `DEF` |
-| `KEY36` | `ROW_5` / `COL_3` | `#3:172` | Main 第1行第4列 · 主 `DEL` |
-| `KEY37` | `ROW_5` / `COL_4` | `#3:171` | Main 第1行第5列 · 主 `AC` |
-| `KEY38` | `ROW_6` / `COL_0` | `#3:243` | Main 第2行第1列 · 主 `4`；ALPHA `GHI` |
-| `KEY39` | `ROW_6` / `COL_1` | `#3:242` | Main 第2行第2列 · 主 `5`；ALPHA `JKL` |
-| `KEY40` | `ROW_6` / `COL_2` | `#3:241` | Main 第2行第3列 · 主 `6`；ALPHA `MNO` |
-| `KEY41` | `ROW_6` / `COL_3` | `#3:240` | Main 第2行第4列 · 主 `×`；SHIFT `%` |
-| `KEY42` | `ROW_6` / `COL_4` | `#3:239` | Main 第2行第5列 · 主 `÷`；SHIFT `Abs` |
-| `KEY43` | `ROW_7` / `COL_0` | `#3:209` | Main 第3行第1列 · 主 `1`；ALPHA `PQRS` |
-| `KEY44` | `ROW_7` / `COL_1` | `#3:208` | Main 第3行第2列 · 主 `2`；ALPHA `TUV` |
-| `KEY45` | `ROW_7` / `COL_2` | `#3:207` | Main 第3行第3列 · 主 `3`；ALPHA `WXYZ` |
-| `KEY46` | `ROW_7` / `COL_3` | `#3:206` | Main 第3行第4列 · 主 `+` |
-| `KEY47` | `ROW_7` / `COL_4` | `#3:205` | Main 第3行第5列 · 主 `-` |
-| `KEY48` | `ROW_8` / `COL_0` | `#2:107` | Main 第4行第1列 · 主 `0`；ALPHA `X`；SHIFT `π` |
-| `KEY49` | `ROW_8` / `COL_1` | `#2:112` | Main 第4行第2列 · 主 `.`；ALPHA `Y`；SHIFT `∠` |
-| `KEY50` | `ROW_8` / `COL_2` | `#2:116` | Main 第4行第3列 · 主空；ALPHA `Z`；SHIFT `i` |
-| `KEY51` | `ROW_8` / `COL_3` | `#2:120` | Main 第4行第4列 · 主空；无辅助标 |
-| `KEY52` | `ROW_8` / `COL_4` | `#2:124` | Main 第4行第5列 · 主 `EXE`；SHIFT `≈` |
-
-- 交叉核对：`KEY6`、`KEY11` 是夹在两排之间的 Right、Left，因此**不能按 KEY 数字连续顺序把 KEY5–KEY8 当作一排**：上排实际是 `KEY3、KEY4、KEY5、KEY7、KEY8`，`KEY6` 在行间右侧，`KEY11` 在行间左侧。
-- 键盘矩阵电气行与物理外观排不同：例如 `ROW_0` 同时含上排 `KEY3/4/5/7/8` 和行间右 `KEY6`；`ROW_1` 同时含行间左 `KEY11`、下排 `KEY9/10/12/13/14`。数位/符号区也有意错列：`Symbols` 六列比 `Main` 五列更密；这由 PCB 位置和 Figma 坐标共同印证。
-- `KEY1` 是 RESET、`KEY2` 是 BOOT，不属于这 50 个图形键；四个不装开关的交叉点 `(ROW_5,COL_5)`、`(ROW_6,COL_5)`、`(ROW_7,COL_5)`、`(ROW_8,COL_5)` 也没有 Figma 实例。
-
-## 7. 当前稿中的空缺、待确认点与实现边界
-
-1. **18 个符号键全是空位**；主键盘底行还有 1 个无主标但有 `i`/`Z` 的键、1 个完全空位。它们都是设计稿尚待填写，不能从空缺推导功能。
-2. **数字键 ALPHA 分组：词库与 §7.14 手动多击均采用稿件字母组**。稿件当前是 `8→ABC、9→DEF、4→GHI、5→JKL、6→MNO、1→PQRS、2→TUV、3→WXYZ、7→未填`；[输入设计 §5.1](input.md#51-键位映射)的标准 T9 表仍是历史对照。**ALPHA 下数字 7（`KEY33`，不是顶部系统键 `KEY7`（当前面标为设置））切换中/英文模式**；词表以 7 为拒绝边界。当前 `TextKeyboard` 对 1–6/8/9 在英文/中文都多击选具体字母，中文由 `PinyinComposer` 精确优先并前缀补全/一位近邻召回真实可绘候选（§7.14，最多20），OK/EXE有候选上屏，不按数字码混词；KEY8/14整页并跟随光标；0 仍为数字，**不实现稿件底行 `0→X`、`.`→Y、空键→Z`**；底部 X/Y/Z、符号键空位与其余物理键仍未分配。稿件仍如实记为 7 ALPHA 未填。
-3. **位号对应已归档，不等于 Figma 节点自带电气字段或代码已实现全部键**。`Keyboard` 的 50 个图形实例本身没有 `KEY3`～`KEY52` 位号或 `ROW_*`/`COL_*` 字段；第 6 节是根据用户提供的 PCB 布局图建立的视觉位置对应，再与实测电气矩阵人工核对。后续统一事件层应采用这份 `Figma 位置 ↔ KEYn ↔ 行列` 对照来冻结逻辑键码，不要从图层顺序推算。
-4. **§7.14 已实现真实键盘、手选中文字母、真实候选上屏、EXE接候选与整页滚动**。硬件走矩阵扫描去抖，`KEY_ROLES` 23 项经主机与实板自动脚本验证（注入物理 KEY_ROLES，不是机械手实录）。Shift/Alpha 锁存、隐藏式激活状态指示、默认英文、非ALPHA数字直出、ALPHA多击500 ms窗口/回绕/大写、Alpha+7切中英文、DEL退格、AC确认清空、光标移动、候选选择插入与保存/放弃均已实装。中文与英文同样手选字母，默认精确→前向补全→一位近邻召回最多20可绘候选；OK/EXE有候选插入并清组字，无候选EXE换行/OK保存询问；KEY8/14整页翻动并带光标，其它编辑自动最小滚动，Ln显示当前视觉行，草稿128行/可见6行。实板 §7.14 **26 golden 检查点 PASS**，含 welcome 精确/漏字模糊首选、晚安、字形、EXE接候选、页翻边界；硬件固件为 §7.13 重编版本，§7.14 仅部署 Python UI+Flash词库。仍缺完整统一键盘事件层、长按/连发、Shift符号副标、底部X/Y/Z、其余27键逻辑、英文预测/联想、换位/整句语义和字符选区。§7.7–§7.13为历史里程碑。
-5. **槽位命名如实记录**：取证 API 中，1～9 键的字母组实际挂在名为 `LT` 的 SLOT 上；`0`、`.`、底行第 3 列的 `X`/`Y`/`Z` 挂在名为 `RT2` 的 SLOT 上；其余已填副标也在 `LT`。当前 1～9 实例没有已填文字的 `RT` 子节点。本文的分类按设计者说明的 ALPHA/SHIFT **语义**书写，不改写 Figma 图层名；若后续由 Figma 导出自动生成键表，应特别处理该命名与实际输入的差异。
-
-## 8. 取证来源与复核
-
-- 文件：`EspCalc`；页面：`Board` `#0:1`；键盘框：`Keyboard` `#1:91`（Figma 画布绝对坐标 `(4,60)`，`72×96`）。
-- 三个分组：`System` `#1:205`（12 个实例）、`Symbols` `#2:65`（18 个实例，分为 3 个行组）、`Main` `#3:169`（20 个实例，分为 4 个行组）。键从 `PcbButton` 组件集 `#1:59` 实例化；所有位置／尺寸／文字来自该 Frame 的实际节点。
-- 读取方式：Figma 桌面桥接已连接时，用只读节点查询取得 `Keyboard` 下各 `INSTANCE` 的 ID、绝对包围盒、`Content`/`LT`/`RT`/`RT2` SLOT 及其 TEXT 子节点的原字符。未调用键盘、鼠标或修改任何 Figma 内容。
-- PCB 布局来源：用户于 2026-12-19 提供带 `KEY3`～`KEY52` 红字位号的整板布局截图（随文保全为 [keyboard-pcb-layout.png](../assets/keyboard-pcb-layout.png)）。图面坐标仅用于匹配；电气 `ROW/COL` 复用已经实物验证的[键盘矩阵实测](../testing/keyboard.md)，四个方向键的命名与 LCEDA 原理图已有注释互证。
-- 复核入口：Figma 当前文件 → `Board` → 展开 `Main`／`Keyboard`／`System`／`Symbols`；或按上表实例 ID 定位。此记录是 2026-12-19 当前稿的快照，设计者在 Figma 改动后需重新同步。
+- 2027-01-01：第一版计算器 `CalculatorView` 按 Figma `CalculatorView` `#56:632` 实现，消费上述线性内核主标键；`handle_page_key` 使 PageUp/PageDown 在计算器内到首/尾，其余页面保持 4 次方向键语义。状态栏 HasUp/HasDown 在不可用时 38% 不透明度。
+- 2027-01-01：只读节点查询 `Keyboard` `#1:91` 下全部 50 个 `INSTANCE` 的 ID、绝对包围盒、`Content/LT/RT/RT2` 槽及 TEXT 原文。当前稿 50 键均有主标；Figma 节点本身没有 `KEYn` 或电气字段。
+- 2026-12-19：用户提供带 `KEY3`～`KEY52` 位号的 PCB 布局图（保全为 [keyboard-pcb-layout.png](../assets/keyboard-pcb-layout.png)，526×706，SHA-256 `56f1e3ab8f8491f8f1e18ad8a6a5a469681513ac3f9258d8bb43e8aebcc91a43`）；将布局按键中心归一化到 Figma 72×96 坐标后作最近邻匹配，50 个最佳匹配互不重复、最大距离 4.52 单位；再与 LCEDA 网表 `KEYn→ROW/COL` 及原理图方向键注释交叉核对。
+- 电气矩阵：`ROW_0..8` 对应 GPIO `(10,11,12,13,14,21,47,1,41)`，`COL_0..5` 对应 `(38,39,40,42,15,46)`；`KEY1` RESET、`KEY2` BOOT 不扫描；`ROW_5..8` 的 `COL_5` 四个交叉点无开关。
+- 注意电气行与外观排不同：`ROW_0` 含上排 `KEY3/4/5/7/8` 与行间右 `KEY6`；`ROW_1` 含行间左 `KEY11` 与下排 `KEY9/10/12/13/14`。`KEY6`、`KEY11` 夹在上下排之间，不能按 `KEYn` 序当一排。
+- 分组：`System` `#1:205`（12 实例）、`Symbols` `#2:65`（18 实例，3 个行组）、`Main` `#3:169`（20 实例，4 个行组）；均由 `PcbButton` 组件集 `#1:59` 实例化。Figma 改动后请重新同步本表。

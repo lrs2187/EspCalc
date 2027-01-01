@@ -195,13 +195,19 @@ class FocusManager:
         entry = self._active()
         if entry is None:
             return False
+        focused = entry[1]
         if event.kind == KeyEventKind.DOWN:
             page_key = str(event.key).lower()
-            if page_key in (KeyKind.PAGE_DOWN, "pagedown", "next_page"):
-                return self._repeat_direction(KeyKind.DOWN, now_ms)
-            if page_key in (KeyKind.PAGE_UP, "pageup", "previous_page"):
+            if page_key in (KeyKind.PAGE_DOWN, "pagedown", "next_page",
+                            KeyKind.PAGE_UP, "pageup", "previous_page"):
+                # A page root may claim PageUp/PageDown explicitly before
+                # the generic four-direction scroll-page fallback runs.
+                page_hook = getattr(entry[0], "handle_page_key", None)
+                if page_hook is not None and page_hook(event, now_ms):
+                    return True
+                if page_key in (KeyKind.PAGE_DOWN, "pagedown", "next_page"):
+                    return self._repeat_direction(KeyKind.DOWN, now_ms)
                 return self._repeat_direction(KeyKind.UP, now_ms)
-        focused = entry[1]
         cursor = focused if focused is not None else entry[0]
         while cursor is not None:
             if cursor.handle_key(event, now_ms):

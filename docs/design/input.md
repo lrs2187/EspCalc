@@ -4,7 +4,7 @@
 >
 > [软件架构与快应用约定](README.md) · [硬件引脚与接线](../hardware/pinout.md) · [键盘实测与 KEY 位号表](../testing/keyboard.md) · [实施顺序与待定](roadmap.md) · [文档索引](../README.md)
 
-> **2026-12-31 键帽重排（当前生效）**：开关未动，系统键帽改为上排 `SHIFT KEY3` / `ALPHA KEY4` / `Up KEY5` / `设置 KEY7` / `PageUp KEY8`、行间 `Left KEY11` / `Right KEY6`、下排 `菜单 KEY9` / `返回 KEY10` / `Down KEY12` / `确定 KEY13` / `PageDown KEY14`；固件 Back 由 `KEY9` 移到 `KEY10`，OK 由 `KEY10` 移到 `KEY13`，设置 `KEY7` 与菜单 `KEY9` 仍未绑定。下文 2026-12-20 及更早的 `KEY9` 返回 / `KEY10` 确定与“顶部菜单 KEY7”是旧键帽表述；主键盘数字 7 始终指物理 `KEY33`，不受影响。工作区代码与文档已同步，并于 2026-12-31 重新部署到实板；复位后的 raw REPL 与启动日志均确认新映射生效。
+> **2026-12-31 键帽重排（当前生效）**：开关未动，系统键帽改为上排 `SHIFT KEY3` / `ALPHA KEY4` / `Up KEY5` / `设置 KEY7` / `PageUp KEY8`、行间 `Left KEY11` / `Right KEY6`、下排 `菜单 KEY9` / `返回 KEY10` / `Down KEY12` / `确定 KEY13` / `PageDown KEY14`；固件 Back 由 `KEY9` 移到 `KEY10`，OK 由 `KEY10` 移到 `KEY13`；2027-01-01 起 50 键全部绑定唯一逻辑角色，设置 `KEY7` 与菜单 `KEY9` 已有角色但暂无页面消费（占位），当前面标与映射见 [keymap.md](keymap.md)。下文 2026-12-20 及更早的 `KEY9` 返回 / `KEY10` 确定与“顶部菜单 KEY7”是旧键帽表述；主键盘数字 7 始终指物理 `KEY33`，不受影响。工作区代码与文档已同步，并于 2026-12-31 重新部署到实板；复位后的 raw REPL 与启动日志均确认新映射生效。
 
 ## 当前实现与决定（2026-12-20）
 

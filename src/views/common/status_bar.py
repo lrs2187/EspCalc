@@ -21,8 +21,12 @@ CLOCK_FRAME_Y = 0
 CLOCK_FRAME_HEIGHT = 23
 STATUS_CLOCK_REGION_WIDTH = 48
 _TEXT_INDICATORS = {"chinese": "中", "english": "英"}
-_ICON_INDICATORS = {"shift": "shift", "alpha": "alpha"}
-INDICATOR_NAMES = ("chinese", "english", "shift", "alpha")
+_ICON_INDICATORS = {"has_up": "has_up", "has_down": "has_down",
+                    "shift": "shift", "alpha": "alpha"}
+INDICATOR_NAMES = ("chinese", "english", "has_up", "has_down",
+                   "shift", "alpha")
+# Figma dims unavailable history indicators to 38% over the status bar.
+INDICATOR_DIM_ALPHA = 97
 
 
 def _validate_clock(time_text):
@@ -44,11 +48,12 @@ class StatusBar(Grid):
                  "page_name", "show_back", "parent_page_name",
                  "_clock_x", "_clock_frame_width", "_clock_y", "_clock_height",
                  "_indicators", "_line_number", "_aux", "_left", "_right",
-                 "_status_slot")
+                 "_status_slot", "_dimmed")
 
     def __init__(self, time_text=CLOCK_FALLBACK, colon_visible=True,
                  page_name="主页", show_back=False, parent_page_name="Parent",
-                 indicators=(), line_number=None, width=None, height=STATUS_HEIGHT,
+                 indicators=(), dimmed=(), line_number=None, width=None,
+                 height=STATUS_HEIGHT,
                  margin=0, horizontal_alignment="stretch",
                  vertical_alignment="stretch"):
         _validate_clock(time_text)
@@ -61,6 +66,7 @@ class StatusBar(Grid):
         if not isinstance(parent_page_name, str):
             raise TypeError("parent_page_name must be a string")
         indicators = self._normalise_indicators(indicators)
+        dimmed = self._normalise_dimmed(dimmed, indicators)
         self._check_line_number(line_number)
         self.time_text = time_text
         self.colon_visible = colon_visible
@@ -68,6 +74,7 @@ class StatusBar(Grid):
         self.show_back = show_back
         self.parent_page_name = parent_page_name
         self._indicators = indicators
+        self._dimmed = dimmed
         self._line_number = line_number
         self._aux = []
         Grid.__init__(self, rows=(GridLength.star(),), columns=(GridLength.auto(),
@@ -138,6 +145,22 @@ class StatusBar(Grid):
         return indicators
 
     @staticmethod
+    def _normalise_dimmed(dimmed, indicators):
+        if isinstance(dimmed, (str, bytes)):
+            raise TypeError("dimmed must be an iterable of indicator names")
+        try:
+            dimmed = tuple(dimmed)
+        except TypeError:
+            raise TypeError("dimmed must be an iterable of indicator names")
+        if len(set(dimmed)) != len(dimmed):
+            raise ValueError("dimmed status indicators must not repeat")
+        for indicator in dimmed:
+            if indicator not in indicators:
+                raise ValueError("dimmed status indicator is not shown: %r"
+                                 % (indicator,))
+        return dimmed
+
+    @staticmethod
     def _check_line_number(line_number):
         if line_number is not None and (not isinstance(line_number, int)
                                         or isinstance(line_number, bool)
@@ -183,7 +206,11 @@ class StatusBar(Grid):
             else:
                 control = Icon(_ICON_INDICATORS[indicator], color=foreground,
                                width=16, height=16, vertical_alignment="center")
-            control.bind_theme(control.color, "on-surface-variant")
+            if indicator in self._dimmed:
+                control.bind_theme(control.color, "on-surface-variant",
+                                   "surface-variant", INDICATOR_DIM_ALPHA)
+            else:
+                control.bind_theme(control.color, "on-surface-variant")
             slot.add(control)
             self._aux.append(control)
 
@@ -217,6 +244,14 @@ class StatusBar(Grid):
         if indicators == self._indicators:
             return
         self._indicators = indicators
+        self._dimmed = tuple(name for name in self._dimmed if name in indicators)
+        self._rebuild_aux()
+
+    def set_dimmed(self, dimmed):
+        dimmed = self._normalise_dimmed(dimmed, self._indicators)
+        if dimmed == self._dimmed:
+            return
+        self._dimmed = dimmed
         self._rebuild_aux()
 
     def set_line_number(self, line_number):

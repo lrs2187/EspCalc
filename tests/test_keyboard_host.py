@@ -49,19 +49,30 @@ class MatrixMappingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 keyboard.matrix_key(bad)
 
-    def test_only_documented_navigation_roles_are_assigned(self):
+    def test_all_50_keys_have_unique_documented_roles(self):
         self.assertEqual(keyboard.KEY_ROLES, {
-            3: "shift", 4: "alpha", 5: "up", 6: "right", 8: "page_up",
-            10: "back", 11: "left", 12: "down", 13: "ok", 14: "page_down",
-            33: "digit7", 34: "digit8", 35: "digit9",
-            36: "del", 37: "ac", 38: "digit4", 39: "digit5", 40: "digit6",
-            43: "digit1", 44: "digit2", 45: "digit3", 48: "digit0", 52: "exe",
+            3: "shift", 4: "alpha", 5: "up", 6: "right", 7: "settings",
+            8: "page_up", 9: "menu", 10: "back", 11: "left", 12: "down",
+            13: "ok", 14: "page_down",
+            15: "ans", 16: "var", 17: "func", 18: "catalog", 19: "tools",
+            20: "integral",
+            21: "x", 22: "frac", 23: "sqrt", 24: "pow", 25: "square",
+            26: "log",
+            27: "neg", 28: "sin", 29: "cos", 30: "tan", 31: "lparen",
+            32: "rparen",
+            33: "digit7", 34: "digit8", 35: "digit9", 36: "del", 37: "ac",
+            38: "digit4", 39: "digit5", 40: "digit6", 41: "mul", 42: "div",
+            43: "digit1", 44: "digit2", 45: "digit3", 46: "add", 47: "sub",
+            48: "digit0", 49: "dot", 50: "exp10", 51: "format", 52: "exe",
         })
+        self.assertEqual(sorted(keyboard.KEY_ROLES), list(range(3, 53)))
+        self.assertEqual(len(set(keyboard.KEY_ROLES.values())), 50)
         self.assertEqual(keyboard.ROWS, (10, 11, 12, 13, 14, 21, 47, 1, 41))
         self.assertEqual(keyboard.COLS, (38, 39, 40, 42, 15, 46))
-        roles = ("up", "left", "down", "right", "back", "ok", "exe", "shift", "alpha",
-                 "del", "ac", "digit0", "digit7", "digit9", "page_up", "page_down", None, "x")
-        self.assertEqual([keyboard.home_logical_key(r) for r in roles], list(roles[:-1]) + [None])
+        for role in keyboard.KEY_ROLES.values():
+            self.assertEqual(keyboard.home_logical_key(role), role)
+        self.assertIsNone(keyboard.home_logical_key("unknown"))
+        self.assertIsNone(keyboard.home_logical_key(None))
 
 
 class MatrixStateTests(unittest.TestCase):

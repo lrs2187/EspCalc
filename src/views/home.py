@@ -89,6 +89,8 @@ class HomeView(ContentView):
             opened = self._open_settings()
         elif action_name == "apps":
             opened = self._open_apps()
+        elif action_name == "calculator":
+            opened = self._open_calculator()
         handler = self.action_handler
         if handler is not None:
             handler(action_name, now_ms)
@@ -128,6 +130,23 @@ class HomeView(ContentView):
                 navigator.push(view, initial_focus=view.focus_control)
             else:
                 navigator.push(view)
+        except BaseException:
+            if view.parent is None and not view._disposed:
+                view.dispose()
+            raise
+        return True
+
+    def _open_calculator(self):
+        navigator = self.navigator
+        if navigator is None:
+            return False
+        from .calculator import CalculatorView
+        view = CalculatorView(
+            parent_page_name=self.title,
+            time_text=self.status.time_text,
+            colon_visible=self.status.colon_visible)
+        try:
+            navigator.push(view)
         except BaseException:
             if view.parent is None and not view._disposed:
                 view.dispose()

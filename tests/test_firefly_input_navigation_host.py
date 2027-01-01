@@ -13,6 +13,7 @@ import native_host  # noqa: E402
 from firefly import Application, Dispatcher, InputService, KeyKind  # noqa: E402
 from firefly.controls import (Border, Button, Canvas, ContentView, FocusWrapper,  # noqa: E402
                               NavigationView)
+from views.calculator import CalculatorView  # noqa: E402
 from views.home import build_home  # noqa: E402
 from views.menu import MenuView  # noqa: E402
 from views.quickapps import QuickAppsView  # noqa: E402
@@ -716,6 +717,14 @@ class NavigationTests(unittest.TestCase):
             self.assertIs(self.fm.focused, buttons[index])
             self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.OK), 20 + index))
             self.assertEqual(calls[-1], (expected, 20 + index))
+            if expected == "calculator":
+                self.assertIsInstance(self.nav.current, CalculatorView)
+                self.assertEqual(self.nav.depth, 2)
+                self.assertIsNone(self.fm.focused)
+                # With no evaluated history BACK returns straight to Home.
+                self.assertTrue(self.fm.handle_key(KeyEvent(KeyKind.BACK), 24))
+                self.assertIs(self.nav.current, home)
+                self.assertIs(self.fm.focused, buttons[0])
             if expected == "menu":
                 self.assertIsInstance(self.nav.current, MenuView)
                 self.assertEqual(self.nav.depth, 2)

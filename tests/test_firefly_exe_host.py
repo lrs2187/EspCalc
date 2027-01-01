@@ -75,10 +75,13 @@ class RawExeButtonTests(unittest.TestCase):
         return menu
 
     def test_raw_exe_opens_menu_then_message_and_confirm_exits_dialog(self):
-        # The first Home action is only a placeholder, but its button still
-        # records the EXE press.  DOWN reaches the real Menu action.
+        # EXE on the first Home button opens the calculator page.  BACK on
+        # its empty history returns to Home without a confirmation dialog.
         self.pump(105, ("down", 0, 52, "exe"))
         self.assertEqual(self.app.last_action, ("calculator", 105))
+        self.assertEqual(self.app.navigation.depth, 2)
+        self.assertEqual(self.app.navigation.current.title, "计算器")
+        self.pump(106, ("down", 0, 10, "back"))
         self.assertEqual(self.app.navigation.depth, 1)
         self.reach_message_button()
         self.pump(140, ("down", 4, 52, "exe"))

@@ -22,7 +22,7 @@
 | [键盘、模式与 T9 输入设计](design/input.md) | 3–5 | 9×6 扫描/去抖、无二极管多键策略、Toggle 锁存、统一事件、模式状态机、T9 词源；含当前已实现词库查询、实测边界及 ALPHA 数字 7 切换输入语言的实现。 |
 | [实施顺序与待定事项](design/roadmap.md) | 6–7 | 从键盘到应用层的推荐顺序、当前进度说明、仍需冻结的设计决策。 |
 
-同日另有 [Figma 按键图定义与 PCB 键位对应（当前稿）](design/keymap.md)：逐键记录 Figma `Board` 键盘框 50 个实例的主标、ALPHA/SHIFT 副标、18 个符号空位和底行占位；并按用户提供的 PCB 位号布局图绑定到 `KEY3`～`KEY52` 与实测 `ROW/COL`，附完整反查索引和[布局图原件](assets/keyboard-pcb-layout.png)。稿件仍有空位；ALPHA 字母组已用于实际输入。**当前 §7.14 已实现 ALPHA 下 KEY33 切换中/英文、Shift/Alpha 锁存及中英文数字组多击选字母；KEY8/14 新增为编辑器整页滚动键**；底部 X/Y/Z、符号副标及其余键仍未分配。
+[Figma 按键面标、PCB 位号与逻辑角色（2027-01-01 当前稿）](design/keymap.md)：逐键记录 Figma `Board` 键盘框 50 个实例的主标与 ALPHA/SHIFT 副标、PCB `KEY3`～`KEY52` 与实测 `ROW/COL`，附完整反查索引和[布局图原件](assets/keyboard-pcb-layout.png)。当前稿 50 键均已填面标，`KEY_ROLES`/`KeyKind`/适配器均为 50 项（[src/core/keyboard.py](../src/core/keyboard.py)）；计算器等新角色仅绑定身份，尚无页面消费。ALPHA 字母组已用于实际输入：ALPHA 下 KEY33 切换中/英文、Shift/Alpha 锁存、中英文数字组多击选字母，KEY8/14 为文本编辑器整页滚动键；SHIFT 副标、ALPHA 下变量 X/Y/Z（用户确认为变量）及多数计算器键行为待实现。
 
 ## 旧 Firefly 原型与里程碑（历史归档；当前实现见 [Firefly 新架构](firefly.md)）
 

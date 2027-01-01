@@ -143,7 +143,7 @@ class KeyContractTests(unittest.TestCase):
     def test_key_kinds_cover_the_existing_roles_exactly_once(self):
         names = [name for name in dir(KeyKind) if name.isupper()]
         values = [getattr(KeyKind, name) for name in names]
-        self.assertEqual(len(names), 23)
+        self.assertEqual(len(names), 50)
         self.assertEqual(len(values), len(set(values)))
         self.assertEqual(set(values), set(KEY_ROLES.values()))
 
@@ -520,7 +520,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(panel.calls, [("show", surface),
                                          ("show_region", surface, 17, 9)])
 
-    def test_keyboard_adapter_maps_all_23_roles_and_both_edges(self):
+    def test_keyboard_adapter_maps_all_50_roles_and_both_edges(self):
         raw_events = [("down", index, index + 3, role)
                       for index, role in enumerate(KEY_ROLES.values())]
         raw_events.extend([
@@ -542,7 +542,7 @@ class AdapterTests(unittest.TestCase):
             expected.append((kind, KeyEventKind.DOWN))
         expected.append((KeyKind.SHIFT, KeyEventKind.UP))
         self.assertEqual([(event.key, event.kind) for event in events], expected)
-        self.assertEqual(len(events), 24)
+        self.assertEqual(len(events), 51)
         self.assertEqual(raw.now_args, [1234])
         adapter.close()
         self.assertEqual(raw.close_calls, 1)

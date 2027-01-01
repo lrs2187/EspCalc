@@ -25,6 +25,33 @@ _ROLE_TO_KIND = {
     "del": KeyKind.DEL,
     "ac": KeyKind.AC,
     "exe": KeyKind.EXE,
+    "settings": KeyKind.SETTINGS,
+    "menu": KeyKind.MENU,
+    "ans": KeyKind.ANS,
+    "var": KeyKind.VAR,
+    "func": KeyKind.FUNC,
+    "catalog": KeyKind.CATALOG,
+    "tools": KeyKind.TOOLS,
+    "integral": KeyKind.INTEGRAL,
+    "x": KeyKind.X,
+    "frac": KeyKind.FRAC,
+    "sqrt": KeyKind.SQRT,
+    "pow": KeyKind.POW,
+    "square": KeyKind.SQUARE,
+    "log": KeyKind.LOG,
+    "neg": KeyKind.NEG,
+    "sin": KeyKind.SIN,
+    "cos": KeyKind.COS,
+    "tan": KeyKind.TAN,
+    "lparen": KeyKind.LPAREN,
+    "rparen": KeyKind.RPAREN,
+    "mul": KeyKind.MUL,
+    "div": KeyKind.DIV,
+    "add": KeyKind.ADD,
+    "sub": KeyKind.SUB,
+    "dot": KeyKind.DOT,
+    "exp10": KeyKind.EXP10,
+    "format": KeyKind.FORMAT,
 }
 
 _RAW_KIND_TO_EVENT_KIND = {
@@ -37,8 +64,8 @@ class EspCalcKeyboard(IKeyboard):
     """Adapt the EspCalc scanner's raw tuples to KeyEvent values.
 
     The scanner and the serial key bridge share this tuple-shaped interface.
-    Keys with no logical role are not emitted (the legacy screens ignore them
-    too); assigning identities to those physical keys is a later product task.
+    Keys without a logical role are not emitted; pages ignore roles they do
+    not consume.
     """
 
     __slots__ = ("keyboard",)

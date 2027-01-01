@@ -18,23 +18,31 @@ ROWS = (10, 11, 12, 13, 14, 21, 47, 1, 41)  # ROW_0 .. ROW_8
 COLS = (38, 39, 40, 42, 15, 46)              # COL_0 .. COL_5
 DEBOUNCE_MS = 25
 SETTLE_US = 100
-# Only keys with an implemented role are listed.  KEY1=RESET and KEY2=BOOT
-# are not scanned.  Text roles follow the physical/front-panel columns: the
-# alpha groups are the firmware ALPHA legends (1=PQRS ... 9=DEF); digit 7 in
-# alpha is the language latch, not a letter.  0 stays a digit.
-# 2026-12-31 legend rearrangement: the switch positions did not move, so Back
-# is KEY10 (bottom-row second key, legend 返回) and OK is KEY13 (bottom-row
-# fourth key, legend 确定).  KEY7 is now 设置 and KEY9 is now 菜单.
-KEY_ROLES = {3: "shift", 4: "alpha", 5: "up", 6: "right", 10: "back",
-             11: "left", 12: "down", 13: "ok", 8: "page_up", 14: "page_down",
-             33: "digit7", 34: "digit8", 35: "digit9", 36: "del", 37: "ac",
-             38: "digit4", 39: "digit5", 40: "digit6",
-             43: "digit1", 44: "digit2", 45: "digit3", 48: "digit0", 52: "exe"}
+# All 50 fitted keys are listed.  KEY1=RESET and KEY2=BOOT are not scanned.
+# A role names the key's primary (Content) legend on the 2027-01-01 Figma
+# board; the SHIFT/ALPHA legends live on the same physical key and are
+# resolved by the consuming page (see docs/design/keymap.md for the full
+# table).  A key keeps its primary role even when a modifier changes its
+# legend: 0 stays digit0 although ALPHA maps it to X.
+# Back is KEY10 (legend 返回), OK is KEY13 (legend 确定), settings is KEY7
+# (设置) and menu is KEY9 (菜单).
+KEY_ROLES = {
+    3: "shift", 4: "alpha", 5: "up", 6: "right", 7: "settings",
+    8: "page_up", 9: "menu", 10: "back", 11: "left", 12: "down",
+    13: "ok", 14: "page_down",
+    15: "ans", 16: "var", 17: "func", 18: "catalog", 19: "tools",
+    20: "integral",
+    21: "x", 22: "frac", 23: "sqrt", 24: "pow", 25: "square", 26: "log",
+    27: "neg", 28: "sin", 29: "cos", 30: "tan", 31: "lparen", 32: "rparen",
+    33: "digit7", 34: "digit8", 35: "digit9", 36: "del", 37: "ac",
+    38: "digit4", 39: "digit5", 40: "digit6", 41: "mul", 42: "div",
+    43: "digit1", 44: "digit2", 45: "digit3", 46: "add", 47: "sub",
+    48: "digit0", 49: "dot", 50: "exp10", 51: "format", 52: "exe",
+}
 # Shell logical keys have the same names.  Runtime consumes arrows/OK/EXE;
 # InputMethodApp also consumes Shift/Alpha/digits/DEL/AC and treats KEY8 /
-# KEY14 as page_up / page_down.  Unlisted physical keys (operators, KEY7=设置,
-# KEY9=菜单, dot/Z, etc.) are intentionally reported with role None instead of
-# guessing a meaning.
+# KEY14 as page_up / page_down.  Calculator pages will consume the remaining
+# roles; pages that do not know a role ignore it.
 HOME_LOGICAL_KEYS = {role: role for role in KEY_ROLES.values()}
 
 

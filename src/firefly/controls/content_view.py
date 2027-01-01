@@ -18,12 +18,15 @@ class ContentView(Border):
             raise TypeError("title must be a string")
         self._title = title
         self._navigator = None
-        if background is None:
+        themed = background is None
+        if themed:
             background = _theme.color("background")
         Border.__init__(self, width=width, height=height, margin=margin,
                         horizontal_alignment=horizontal_alignment,
                         vertical_alignment=vertical_alignment,
                         background=background)
+        if themed:
+            self.bind_theme(self.background, "background")
 
     @property
     def title(self):

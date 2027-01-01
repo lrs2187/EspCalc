@@ -5,7 +5,7 @@
 EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实体键盘、microSD、PCF8563 实时时钟，并带 2.4 GHz Wi-Fi 与 Bluetooth LE。项目以 MicroPython 为底座，当前默认入口是服务式、保留式的 Firefly UI；产品目标仍是长成可扩展的掌上「快应用」平台。
 
 > **项目状态：早期原型（2026-12-26）**
-> 硬件 bring-up、retained Firefly UI 与中文输入原型已在实板跑通；计算器本体、快应用平台和设置页还未实现。Home 的「计算器 / 快应用 / 设置」目前只记录动作，只有「主菜单」能进入测试页面。
+> 硬件 bring-up、retained Firefly UI 与中文输入原型已在实板跑通；计算器本体和快应用平台还未实现。设置页提供主题入口与主题页（浅色 / 深色 / 浅色 (Blue) / 深色 (Blue)），primary 标记当前配置的主题；按 OK 保存并应用当前焦点主题后返回设置页，按返回取消（不保存也不应用）。Home 的「计算器 / 快应用」目前只记录动作，「主菜单」进入测试页面，「设置」进入设置页。
 
 | Home | 中文输入 |
 | :---: | :---: |
@@ -15,7 +15,7 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 
 ## 现在能做什么
 
-- **启动与页面导航**：实板从 Splash（至少显示 1 s）进入 Home，再进入测试主菜单；导航栈、焦点管理、通用消息框、输入法页，以及保存/丢弃确认框均已可用。
+- **启动与页面导航**：实板从 Splash（至少显示 1 s）进入 Home，再进入测试主菜单；导航栈、焦点管理、通用消息框、输入法页，以及保存/丢弃确认框均已可用。「设置」进入设置页，主题行进入主题页：四套主题中 primary 标记当前配置里的主题，移动焦点只移动焦点环；按 OK 保存并应用当前焦点主题后关闭返回设置页，按返回取消、不保存也不应用。主题切换时已挂载控件与原生场景整体重绘，保存的主题在下次启动构建 Splash 前生效。
 - **Firefly UI**：`src/firefly` 提供 Host 服务、Property/Binding、Control 树、Dispatcher、输入 hooks、FocusManager、NavigationView、ScrollViewer、StackPanel、Grid 与 Canvas。控件通过宽高/最小最大尺寸、margin、横纵对齐和容器 padding 参与统一 measure/arrange，只有 Canvas 显式放置子控件。setter 只标脏，Dispatcher 合并刷新；C `NativeRenderer` 按控件 clip 和脏矩形绘制，ST7789 用 `show_region` 上传变化区域，过大时回退整帧。默认启动链为 `DeviceShell` → Splash → `EspCalcApp`，旧 `firefly_ui`/`mini_apps` 包已退役。状态栏右侧状态槽统一按 Figma 几何布局，时钟使用 Regular16，中文/英文指示在 16×16 槽内居中。
 - **中文输入原型**：手选全拼，默认词库按精确词频 → 前缀补全（≥2 个字母）→ 一位 Levenshtein 模糊匹配（≥3 个字母）召回，最多显示 20 个候选；支持光标编辑、整页滚动、状态栏行号，以及 `Alpha+7` 切换中英文词库。50 个物理键中已有 23 个绑定逻辑角色，支持 `Shift`、`Alpha`，以及多击输入字母。
 - **板级支持**：ST7789 显示（支持局部刷新）、microSD、PCF8563 只读时钟、9×6 键盘扫描与 25 ms 去抖；中文词库位于内部 Flash，缺失时可回退 SD 卡。
@@ -23,7 +23,7 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 
 ## 尚未实现与已知边界
 
-- 计算器模式（包括科学计算）、快应用加载器/框架和设置页内容尚未实现。输入层已有 `InputService`、`KeyEvent`、hook 与焦点冒泡，但长按/连发/组合键尚未实现。输入法也还不是完整 IME：缺少字符选区、整句语义联想、用户词频学习、换位纠错和完整符号键等。
+- 计算器模式（包括科学计算）和快应用加载器/框架尚未实现；设置页目前只包含主题选择。输入层已有 `InputService`、`KeyEvent`、hook 与焦点冒泡，但长按/连发/组合键尚未实现。输入法也还不是完整 IME：缺少字符选区、整句语义联想、用户词频学习、换位纠错和完整符号键等。
 - 电池 ADC 与充电未测，电源部分需改板；实板 RTC 当前处于电压偏低状态，时钟显示 `--:--`，需接入正常 VBAT 后复测。
 - 键盘目前只验证了单键，尚未验证多键同时按下与鬼键；BLE 只验证了控制器启动和广播调用，未做连接与数据收发。
 - 实板回归由 raw REPL 自动注入键盘角色和白盒驱动完成，不等同于人工逐键按压、拍照或机械测试；目前没有性能达标承诺。RTC 电压低标志未清除时，新默认主循环仍回退到 `--:--`。
@@ -61,7 +61,7 @@ Property/Binding setter → 失效与脏区 → Dispatcher.flush → NativeRende
 - **UI 基础设施** `src/firefly/core/`：Subscription、Property/Binding、Control 与像素级生效 clip、DirtyRegion、FocusManager、Surface、字体/预烘/T9 低层与文本布局。
 - **服务与适配** `src/firefly/{application,dispatcher,input,rendering}.py`：服务字典、单 now 驱动的输入/定时/帧调度、RetainedHost。`platform/` 适配 ST7789 和矩阵键盘，`native/` 编译场景并只薄包装 C 后端；这些通用设施不依赖 EspCalc 的用户代码。
 - **可复用控件与逻辑** `src/firefly/controls/`：Border/Button/TextBlock/Image、ContentView、StackPanel、Grid、Canvas、ScrollViewer、NavigationView、FocusWrapper。`Control` 统一提供 `width/height`、`min_width/min_height`、`max_width/max_height`、`margin` 与横纵 `horizontal_alignment/vertical_alignment`（start/center/end/stretch）；这些布局属性是 `Property`，修改只标失效，由父容器在下一泵统一 measure/arrange。Border 支持 padding；StackPanel 支持纵/横向与固定间距；Grid 支持 Auto、像素和带权重的 Star 轨道、行列间距与跨行跨列；两者不裁剪外溢的焦点环。只有 `Canvas.place(child, left, top)` 使用显式坐标。输入法状态机在 `src/firefly/core` 的字体/文本/Property 支持之上由 `src/firefly/input_method/` 提供；`src/firefly/themes/` 提供原始色原子、语义主题和注册切换。
-- **具体页面** `src/views/`：EspCalc 的 Splash、Home、Menu、InputMethod、MessageBox；Home、Menu、InputMethod、MessageBox 各自组合并管理自己的 StatusBar。`ContentView` 只是通用 Firefly 控件，不持有或更新状态栏。页面继承 `ContentView`，入栈时由 `NavigationView.push` 自动绑定只读的 `navigator`（隐藏页保留绑定，pop/dispose 自动解除），页面及调用者不再手工传入 `Navigator`；绑定失败时随入栈一起回滚。子页面由当前页面自己创建并推入：`HomeView` 点击“主菜单”时构造 `MenuView` 并 `self.navigator.push(menu, initial_focus=menu.field)`，`MenuView` 同样推入编辑器或消息框；`EspCalcApp` 只注入 `input_service`/`settings` 并记录 `last_action`，不再负责页面跳转。
+- **具体页面** `src/views/`：EspCalc 的 Splash、Home、Menu、InputMethod、MessageBox、Settings、Theme；Home、Menu、InputMethod、MessageBox、Settings、Theme 各自组合并管理自己的 StatusBar。Home 点击“设置”推入 `SettingsView`，设置页的主题行再推入 `ThemeView`。`ContentView` 只是通用 Firefly 控件，不持有或更新状态栏。页面继承 `ContentView`，入栈时由 `NavigationView.push` 自动绑定只读的 `navigator`（隐藏页保留绑定，pop/dispose 自动解除），页面及调用者不再手工传入 `Navigator`；绑定失败时随入栈一起回滚。子页面由当前页面自己创建并推入：`HomeView` 点击“主菜单”时构造 `MenuView` 并 `self.navigator.push(menu, initial_focus=menu.field)`，`MenuView` 同样推入编辑器或消息框；`EspCalcApp` 只注入 `input_service`/`settings` 并记录 `last_action`，不再负责页面跳转。
 - **板级驱动** `src/core/`：ST7789、SD、PCF8563、键盘扫描，以及词库读取与精确/前缀/模糊检索。`src/main.py` 负责硬件 bring-up、OTA 确认和字体安装；用户启动层 `src/startup.py` 的 `DeviceShell` 负责 Splash→Home 交接、默认 `EspCalcApp` 的创建、live `pump` 循环与释放。
 - **原生引擎** `src/firefly_native/`：C 布局/整帧/按脏矩形与 per-node clip 的 RGB565 栅格化、流式 TTF 栅格化及 MicroPython 绑定。旧 `ff_paint`/`ff_render` 全屏语义保留，主要路径使用 `render_nodes_clip`。
 - **资源回退**：词库优先读取内部 Flash 的 `/resources/t9`，再回退 SD 卡；字形优先使用预生成字库，缺字时从已安装的 TTF 栅格化，TTF 可来自内部 Flash 或 SD 卡。
@@ -106,7 +106,7 @@ python tests/test_firefly_app_host.py -v
 python tests/test_firefly_native_clip_host.py -v
 ```
 
-全部 28 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
+全部 29 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
 
 ```powershell
 $suites = @(
@@ -119,7 +119,7 @@ $suites = @(
   "test_keyboard_host", "test_keyboard_input_host", "test_flash_resource_defaults",
   "test_font_runtime", "test_prebaked_font", "test_t9_lexicon", "test_t9_fuzzy",
   "test_t9_input_host", "test_t9_async_host", "test_native_ttf", "test_rtc_decoder",
-  "test_settings_host"
+  "test_settings_host", "test_settings_theme_host"
 )
 $failed = @()
 foreach ($suite in $suites) {
@@ -154,7 +154,7 @@ if ($failed.Count) { throw "HOST_TEST_FAILED: $($failed -join ", ")" }
 接下来的工作方向：
 
 - 实现计算器模式：按键映射、基础界面与科学计算。
-- 实现快应用加载器/框架、设置页内容，以及输入层的长按、连发等能力。
+- 实现快应用加载器/框架、完善设置页的其他设置项，以及输入层的长按、连发等能力。
 - 补齐输入能力：英文预测与学习、整句输入、符号键副标、字符选区等。
 - 完善电源/充电、外设服务稳定性及整机测试。
 

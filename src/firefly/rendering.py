@@ -59,6 +59,13 @@ class RetainedHost:
         if hasattr(renderer, 'invalidate'):
             renderer.invalidate(root)
         dispatcher.set_frame_handler(self._on_frame)
+        from . import themes as _themes
+        _themes.watch_theme(self)
+
+    def _theme_changed(self):
+        # Buttons and other widgets read theme tokens when the native scene is
+        # compiled, so a switch repaints the whole frame and recompiles it.
+        self.invalidate(None)
 
     @property
     def dispatcher(self):
@@ -187,6 +194,8 @@ class RetainedHost:
         if self._disposed:
             return
         self._disposed = True
+        from . import themes as _themes
+        _themes.unwatch_theme(self)
         self._dispatcher.set_frame_handler(None)
         self._dirty.clear()
         self._root.dispose()

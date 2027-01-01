@@ -50,14 +50,16 @@ class MessageBoxView(ContentView):
             show_back=True, parent_page_name=parent_page_name), row=0)
         from firefly import themes as _theme
         foreground = _theme.color("on-background")
-        self.layout.add(TextBlock(header, font="regular20", color=foreground,
+        header_block = self.layout.add(TextBlock(header, font="regular20", color=foreground,
                                   height=29, margin=(8, 0, 8, 0)), row=1)
+        header_block.bind_theme(header_block.color, "on-background")
         self.message_lines = self.layout.add(StackPanel(
             margin=(8, 0, 8, 0)), row=2)
         for line in wrap_text(message, "regular14", 304):
             if line:
-                self.message_lines.add(TextBlock(
+                line_block = self.message_lines.add(TextBlock(
                     line, font="regular14", color=foreground, height=20))
+                line_block.bind_theme(line_block.color, "on-background")
             else:
                 # Blank source lines still occupy one line of vertical space.
                 self.message_lines.add(Border(height=20, background=None))

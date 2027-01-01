@@ -1,0 +1,614 @@
+#!/usr/bin/env python3
+"""Host tests for the settings page, theme chooser and runtime theme switching."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / 'src'))
+sys.path.insert(0, str(HERE))
+
+import native_host  # noqa: E402
+from app import EspCalcApp  # noqa: E402
+from firefly import KeyKind, themes  # noqa: E402
+from firefly.core import FocusManager, KeyEvent, RGB565Surface  # noqa: E402
+from firefly.controls import ContentView, FocusWrapper, NavigationView  # noqa: E402
+from firefly.native import NativeRenderer  # noqa: E402
+from firefly.rendering import RetainedHost  # noqa: E402
+from settings import (DEFAULT_SETTINGS, MENU_FIELD_KEY, THEME_DEFAULT,
+                      THEME_KEY, THEME_LABELS, THEME_ORDER, SettingsStore,
+                      apply_saved_theme, normalize_theme, read_theme_name)
+from startup import DeviceShell  # noqa: E402
+from views import SettingsView, ThemeView, build_home, build_splash  # noqa: E402
+
+
+_BACKEND = None
+
+
+def retained_full_frame(root, width=320, height=240):
+    """Render an independent, freshly built retained page with the real engine."""
+    global _BACKEND
+    if _BACKEND is None:
+        _BACKEND = native_host.HostNativeModule()
+    try:
+        root.measure(width, height)
+        root.arrange(0, 0, width, height)
+        surface = RGB565Surface(width, height)
+        NativeRenderer(_BACKEND).render(root, surface)
+        return bytes(surface.pixels)
+    finally:
+        root.dispose()
+
+
+def reference_home_frame(focused=0):
+    root = build_home('19:42', colon_visible=True)
+    for index, button in enumerate(root.buttons):
+        button.state.set('focused' if index == focused else 'rest')
+    return retained_full_frame(root)
+
+
+def reference_settings_frame(focused=True):
+    root = SettingsView(parent_page_name='主页', time_text='19:42')
+    root.theme_button.state.set('focused' if focused else 'rest')
+    return retained_full_frame(root)
+
+
+def reference_theme_frame(focused=0):
+    root = ThemeView(parent_page_name='设置', time_text='19:42')
+    root.buttons[focused].state.set('focused')
+    return retained_full_frame(root)
+
+
+class RecordingDisplay:
+    def __init__(self):
+        self.calls = []
+
+    def show(self, surface):
+        self.calls.append(('show', 0, 0, surface.width, surface.height, bytes(surface.pixels)))
+
+    def show_region(self, surface, x, y):
+        self.calls.append(('region', x, y, surface.width, surface.height, bytes(surface.pixels)))
+
+
+class ScriptedKeyboard:
+    def __init__(self):
+        self.polls = []
+        self.times = []
+        self.closed = 0
+
+    def poll(self, now_ms=None):
+        self.times.append(now_ms)
+        return self.polls.pop(0) if self.polls else []
+
+    def close(self):
+        self.closed += 1
+
+
+class FakeTimeline:
+    def __init__(self, start=100):
+        self.now = start
+        self.sleeps = []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, ms):
+        self.sleeps.append(ms)
+        self.now += ms
+
+
+class ThemeSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = themes.set_theme('light')
+        self.addCleanup(themes.set_theme, self.previous)
+
+    def test_normalize_and_read_theme_helpers(self):
+        self.assertEqual(THEME_DEFAULT, 'light')
+        self.assertEqual(THEME_ORDER, ('light', 'dark', 'blue-lt', 'blue-dt'))
+        self.assertEqual(THEME_LABELS['dark'], '深色')
+        self.assertEqual(THEME_LABELS['blue-lt'], '浅色 (Blue)')
+        for name in THEME_ORDER:
+            self.assertEqual(normalize_theme(name), name)
+        for bad in (None, '', 'neon', 'Light', 1, True, [], {}):
+            self.assertEqual(normalize_theme(bad), 'light')
+        self.assertEqual(read_theme_name(None), 'light')
+
+        class Broken:
+            def load(self):
+                raise OSError('unreadable')
+
+        class NotDict:
+            def load(self):
+                return []
+
+        self.assertEqual(read_theme_name(Broken()), 'light')
+        self.assertEqual(read_theme_name(NotDict()), 'light')
+        self.assertEqual(DEFAULT_SETTINGS, {MENU_FIELD_KEY: 'Text'})
+
+    def test_apply_saved_theme_uses_valid_value_and_falls_back_on_invalid(self):
+        class Store:
+            def __init__(self, data):
+                self.data = data
+
+            def load(self):
+                return dict(self.data)
+
+        self.assertEqual(apply_saved_theme(Store({'theme': 'blue-lt'})), 'blue-lt')
+        self.assertEqual(themes.get_theme().name, 'blue-lt')
+        self.assertEqual(apply_saved_theme(Store({'theme': 'neon'})), 'light')
+        self.assertEqual(themes.get_theme().name, 'light')
+        themes.set_theme('dark')
+        self.assertEqual(apply_saved_theme(Store({})), 'light')
+        self.assertEqual(themes.get_theme().name, 'light')
+        self.assertEqual(apply_saved_theme(None), 'light')
+
+    def test_settings_view_structure_matches_figma(self):
+        view = SettingsView(time_text='19:42')
+        self.addCleanup(view.dispose)
+        self.assertEqual(view.title, '设置')
+        self.assertEqual(view.status.page_name, '设置')
+        self.assertTrue(view.status.show_back)
+        self.assertEqual(view.status.parent_page_name, '主页')
+        button = view.theme_button
+        self.assertEqual(button.label.value, '主题')
+        self.assertEqual(button.style, 'default')
+        self.assertEqual(button.icon, 'both_label')
+        self.assertEqual(button.glyph, 'theme')
+        self.assertEqual(button.trailing_label.value, '浅色')
+        self.assertEqual(button.trailing_glyph, 'arrow_right')
+        self.assertEqual(button.state.value, 'rest')
+        view.measure(320, 240)
+        view.arrange(0, 0, 320, 240)
+        self.assertEqual(tuple(view.bounds), (0, 0, 320, 240))
+        self.assertEqual(tuple(view.status.bounds), (0, 0, 320, 24))
+        self.assertEqual(tuple(button.bounds), (8, 32, 304, 28))
+
+    def test_theme_view_structure_matches_figma(self):
+        view = ThemeView(time_text='19:42')
+        self.addCleanup(view.dispose)
+        self.assertEqual(view.title, '主题')
+        self.assertEqual(view.status.page_name, '主题')
+        self.assertTrue(view.status.show_back)
+        self.assertEqual(view.status.parent_page_name, '设置')
+        self.assertEqual(view.selected_theme, 'light')
+        self.assertEqual([b.label.value for b in view.buttons],
+                         ['浅色', '深色', '浅色 (Blue)', '深色 (Blue)'])
+        self.assertEqual([b.style for b in view.buttons],
+                         ['primary', 'default', 'default', 'default'])
+        self.assertTrue(all(b.icon == 'none' for b in view.buttons))
+        self.assertIs(view.selected_button, view.buttons[0])
+        view.measure(320, 240)
+        view.arrange(0, 0, 320, 240)
+        self.assertEqual([tuple(b.bounds) for b in view.buttons],
+                         [(8, 32, 304, 28), (8, 68, 304, 28),
+                          (8, 104, 304, 28), (8, 140, 304, 28)])
+
+    def test_theme_view_switches_all_themes_and_rejects_unknown_names(self):
+        view = ThemeView(time_text='19:42')
+        self.addCleanup(view.dispose)
+        for index, name in enumerate(THEME_ORDER):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(view.select_theme(name))
+            self.assertEqual(themes.get_theme().name, name)
+            self.assertEqual(view.selected_theme, name)
+            self.assertIs(view.selected_button, view.buttons[index])
+            self.assertEqual([b.style for b in view.buttons],
+                             ['primary' if i == index else 'default'
+                              for i in range(len(THEME_ORDER))])
+            self.assertIsNone(view.save_result)
+        before = themes.get_theme()
+        with self.assertRaises(ValueError):
+            view.select_theme('neon')
+        self.assertIs(themes.get_theme(), before)
+        with self.assertRaises(TypeError):
+            ThemeView(settings=object())
+        with self.assertRaises(TypeError):
+            SettingsView(settings=object())
+        view.dispose()
+        self.assertFalse(view.select_theme('dark'))
+
+    def test_primary_marks_configured_theme_ok_saves_and_closes_back_cancels(self):
+        class Store:
+            def __init__(self, data):
+                self.data = dict(data)
+                self.saved = []
+
+            def load(self):
+                return dict(self.data)
+
+            def save(self, data):
+                self.saved.append(dict(data))
+                self.data = dict(data)
+                return 'flash', None
+
+        store = Store({'theme': 'blue-lt', 'other': 7})
+        manager = FocusManager()
+        wrapper = FocusWrapper(manager)
+        navigation = NavigationView(manager)
+        wrapper.add(navigation)
+        self.addCleanup(wrapper.dispose)
+        base = ContentView('主页')
+        navigation.push(base)
+        view = ThemeView(time_text='19:42', settings=store)
+        navigation.push(view, initial_focus=view.selected_button)
+        # The primary row marks the stored configuration (blue-lt), not the
+        # active theme, and opening the page alone does not apply it.
+        self.assertEqual(themes.get_theme().name, 'light')
+        self.assertEqual(view.selected_theme, 'blue-lt')
+        self.assertIs(manager.focused, view.buttons[2])
+        self.assertEqual([b.style for b in view.buttons],
+                         ['default', 'default', 'primary', 'default'])
+        # Moving focus only moves the ring; primary stays on the configuration.
+        self.assertTrue(manager.handle_key(KeyEvent(KeyKind.DOWN), 10))
+        self.assertIs(manager.focused, view.buttons[3])
+        self.assertEqual([b.style for b in view.buttons],
+                         ['default', 'default', 'primary', 'default'])
+        # BACK closes without applying, saving or changing the configuration.
+        self.assertTrue(manager.handle_key(KeyEvent(KeyKind.BACK), 11))
+        self.assertIs(navigation.current, base)
+        self.assertTrue(view._disposed)
+        self.assertEqual(themes.get_theme().name, 'light')
+        self.assertEqual(store.saved, [])
+        self.assertEqual(store.data, {'theme': 'blue-lt', 'other': 7})
+
+        # Confirming the configured row applies + saves + closes.
+        view = ThemeView(time_text='19:42', settings=store)
+        navigation.push(view, initial_focus=view.selected_button)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(manager.handle_key(KeyEvent(KeyKind.OK), 12))
+        self.assertIs(navigation.current, base)
+        self.assertTrue(view._disposed)
+        self.assertEqual(themes.get_theme().name, 'blue-lt')
+        self.assertEqual(view.selected_theme, 'blue-lt')
+        self.assertEqual(view.save_result, ('flash', None))
+        self.assertEqual(store.saved,
+                         [{'theme': 'blue-lt', 'other': 7}])
+
+        # Confirming any focused row saves that row and closes; primary only
+        # moves once it becomes the configured theme.
+        view = ThemeView(time_text='19:42', settings=store)
+        navigation.push(view, initial_focus=view.selected_button)
+        manager.handle_key(KeyEvent(KeyKind.DOWN), 13)
+        self.assertIs(manager.focused, view.buttons[3])
+        self.assertEqual([b.style for b in view.buttons],
+                         ['default', 'default', 'primary', 'default'])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(manager.handle_key(KeyEvent(KeyKind.OK), 14))
+        self.assertIs(navigation.current, base)
+        self.assertEqual(themes.get_theme().name, 'blue-dt')
+        self.assertEqual(store.saved[-1],
+                         {'theme': 'blue-dt', 'other': 7})
+
+    def test_settings_label_follows_external_theme_changes(self):
+        view = SettingsView(time_text='19:42')
+        self.addCleanup(view.dispose)
+        for name, label in (('dark', '深色'), ('blue-lt', '浅色 (Blue)'),
+                            ('blue-dt', '深色 (Blue)'), ('light', '浅色')):
+            themes.set_theme(name)
+            self.assertEqual(view.theme_button.trailing_label.value, label)
+        self.assertEqual(SettingsView().theme_button.trailing_label.value, '浅色')
+
+    def test_mounted_settings_page_repaints_full_frame_on_theme_switch(self):
+        view = SettingsView(time_text='19:42')
+        display = RecordingDisplay()
+        host = RetainedHost(view, NativeRenderer(native_host.HostNativeModule()), display)
+        self.addCleanup(host.dispose)
+        host.flush(0)
+        light_frame = reference_settings_frame(focused=False)
+        self.assertEqual(display.calls[-1][0], 'show')
+        self.assertEqual(display.calls[-1][5], light_frame)
+        self.assertEqual(view.background.value, themes.color('background'))
+        self.assertEqual(view.status.background.value, themes.color('surface-variant'))
+
+        themes.set_theme('dark')
+        self.assertEqual(view.background.value, themes.color('background'))
+        self.assertEqual(view.status.background.value, themes.color('surface-variant'))
+        self.assertEqual(view.theme_button.trailing_label.value, '深色')
+        host.flush(1)
+        dark_frame = reference_settings_frame(focused=False)
+        self.assertNotEqual(dark_frame, light_frame)
+        self.assertEqual(display.calls[-1][0], 'show')
+        self.assertEqual(display.calls[-1][5], dark_frame)
+        self.assertEqual(host.last_present_reason, 'full')
+        self.assertEqual(host.render_count, 2)
+
+        themes.set_theme('light')
+        host.flush(2)
+        self.assertEqual(display.calls[-1][5], light_frame)
+        self.assertEqual(host.render_count, 3)
+
+
+class TempSettingsMixin:
+    def make_root(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root_dir = Path(holder.name)
+        self.sd = self.root_dir / 'sd' / 'settings.json'
+        self.flash = self.root_dir / 'flash' / 'settings.json'
+        self.sd.parent.mkdir()
+        self.flash.parent.mkdir()
+
+    def make_store(self, sd=None, flash=None):
+        return SettingsStore(
+            sd_path=str(self.sd if sd is None else sd),
+            flash_path=str(self.flash if flash is None else flash))
+
+
+class ThemePersistenceTests(TempSettingsMixin, unittest.TestCase):
+    def setUp(self):
+        self.previous = themes.set_theme('light')
+        self.addCleanup(themes.set_theme, self.previous)
+        self.make_root()
+
+    def test_selecting_theme_saves_to_flash_and_preserves_other_keys(self):
+        missing = self.sd.parent / 'absent' / 'settings.json'
+        self.flash.write_text(json.dumps({'version': 1, 'data': {
+            'other': 42, MENU_FIELD_KEY: 'before'}}))
+        store = self.make_store(sd=missing)
+        view = ThemeView(time_text='19:42', settings=store)
+        self.addCleanup(view.dispose)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertTrue(view.select_theme('dark'))
+        self.assertEqual(view.save_result, ('flash', None))
+        self.assertIn('SETTINGS_SAVED source=flash key=theme', output.getvalue())
+        self.assertEqual(json.loads(self.flash.read_text()),
+                         {'version': 1, 'data': {
+                             'other': 42, MENU_FIELD_KEY: 'before',
+                             THEME_KEY: 'dark'}})
+        self.assertFalse(missing.parent.exists())
+        # A fresh store reloads the choice and the startup helper applies it.
+        self.assertEqual(apply_saved_theme(self.make_store(sd=missing)), 'dark')
+        self.assertEqual(themes.get_theme().name, 'dark')
+        reopened = ThemeView(time_text='19:42', settings=store)
+        self.addCleanup(reopened.dispose)
+        self.assertEqual(reopened.selected_theme, 'dark')
+        self.assertEqual(reopened.selected_button.label.value, '深色')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(reopened.select_theme('blue-dt'))
+        self.assertEqual(json.loads(self.flash.read_text())['data'], {
+            'other': 42, MENU_FIELD_KEY: 'before', THEME_KEY: 'blue-dt'})
+        self.assertEqual(reopened.save_result, ('flash', None))
+
+    def test_save_failure_is_reported_and_theme_still_applies(self):
+        class Failing:
+            def load(self):
+                return {'other': 1}
+
+            def save(self, data):
+                return None, 'sd boom; flash boom'
+
+        view = ThemeView(time_text='19:42', settings=Failing())
+        self.addCleanup(view.dispose)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertTrue(view.select_theme('blue-lt'))
+        self.assertEqual(themes.get_theme().name, 'blue-lt')
+        self.assertEqual(view.save_result, (None, 'sd boom; flash boom'))
+        self.assertIn('SETTINGS_SAVE_FAILED key=theme', output.getvalue())
+        self.assertIn('sd boom; flash boom', output.getvalue())
+
+    def test_double_save_rewrites_theme_atomically_and_keeps_menu_value(self):
+        store = self.make_store()
+        view = ThemeView(time_text='19:42', settings=store)
+        self.addCleanup(view.dispose)
+        with contextlib.redirect_stdout(io.StringIO()):
+            view.select_theme('dark')
+            view.select_theme('light')
+        self.assertEqual(json.loads(self.sd.read_text()),
+                         {'version': 1, 'data': {MENU_FIELD_KEY: 'Text',
+                                                  THEME_KEY: 'light'}})
+        self.assertEqual(sorted(p.name for p in self.sd.parent.iterdir()),
+                         ['settings.json'])
+        self.assertFalse(self.flash.exists())
+
+
+class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
+    def setUp(self):
+        self.previous = themes.set_theme('light')
+        self.addCleanup(themes.set_theme, self.previous)
+        self.make_root()
+        self.backend = native_host.HostNativeModule()
+        self.keyboard = ScriptedKeyboard()
+        self.display = RecordingDisplay()
+        self.app = None
+
+    def tearDown(self):
+        if self.app is not None:
+            self.app.dispose()
+            self.app.stop()
+            self.app = None
+
+    def make(self, settings=None):
+        self.app = EspCalcApp(
+            self.keyboard, self.display, renderer=NativeRenderer(self.backend),
+            clock=lambda: 0, time_text='19:42', colon_visible=True,
+            settings=settings)
+        self.app.start()
+        return self.app
+
+    def press(self, key, now):
+        self.keyboard.polls.append([KeyEvent(key)])
+        return self.app.pump(now)
+
+    def frame(self):
+        return bytes(self.app.ui_host.surface.pixels)
+
+    def test_settings_navigation_theme_switch_back_and_persistence(self):
+        store = self.make_store()
+        app = self.make(settings=store)
+        app.pump(1000)
+        for now, key in ((1001, KeyKind.DOWN), (1002, KeyKind.DOWN),
+                         (1003, KeyKind.DOWN)):
+            self.press(key, now)
+        self.assertIs(app.focus_manager.focused, app.home.buttons[3])
+        self.press(KeyKind.OK, 1004)
+        self.assertEqual(app.last_action, ('settings', 1004))
+        settings_view = app.navigation.current
+        self.assertIsInstance(settings_view, SettingsView)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertEqual(settings_view.title, '设置')
+        self.assertEqual(settings_view.status.parent_page_name, '主页')
+        self.assertIs(app.focus_manager.focused, settings_view.theme_button)
+        self.assertEqual(settings_view.theme_button.state.value, 'focused')
+        self.assertEqual(self.display.calls[-1][0], 'show')
+        self.assertEqual(self.display.calls[-1][5],
+                         reference_settings_frame())
+
+        self.press(KeyKind.OK, 1005)
+        theme_view = app.navigation.current
+        self.assertIsInstance(theme_view, ThemeView)
+        self.assertEqual(app.navigation.depth, 3)
+        self.assertEqual(theme_view.status.parent_page_name, '设置')
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[0])
+        self.assertEqual(self.display.calls[-1][5], reference_theme_frame(0))
+
+        # Moving focus only moves the ring; the primary row still shows the
+        # configured theme and nothing is applied or saved yet.
+        self.press(KeyKind.DOWN, 1006)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
+        self.assertEqual(theme_view.selected_theme, 'light')
+        self.assertEqual([b.style for b in theme_view.buttons],
+                         ['primary', 'default', 'default', 'default'])
+        self.assertEqual(themes.get_theme().name, 'light')
+
+        # BACK closes the chooser without saving or applying the focused row.
+        self.press(KeyKind.BACK, 1007)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertIs(app.focus_manager.focused, settings_view.theme_button)
+        self.assertTrue(theme_view._disposed)
+        self.assertEqual(themes.get_theme().name, 'light')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, '浅色')
+        self.assertNotIn(THEME_KEY, store.load())
+        self.assertEqual(self.display.calls[-1][5], reference_settings_frame())
+        self.assertEqual(self.frame(), reference_settings_frame())
+
+        # OK on the focused row applies + saves + closes the chooser.
+        self.press(KeyKind.OK, 1008)
+        theme_view = app.navigation.current
+        self.assertIsInstance(theme_view, ThemeView)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[0])
+        self.press(KeyKind.DOWN, 1009)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.press(KeyKind.OK, 1010)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertIs(app.focus_manager.focused, settings_view.theme_button)
+        self.assertTrue(theme_view._disposed)
+        self.assertEqual(themes.get_theme().name, 'dark')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, '深色')
+        self.assertEqual(json.loads(self.sd.read_text())['data'],
+                         {MENU_FIELD_KEY: 'Text', THEME_KEY: 'dark'})
+        self.assertEqual(self.display.calls[-1][0], 'show')
+        dark_settings_frame = reference_settings_frame()
+        self.assertEqual(self.display.calls[-1][5], dark_settings_frame)
+        self.assertEqual(self.frame(), dark_settings_frame)
+        # Hidden pages still follow the active theme.
+        dark_background = themes.color('background')
+        self.assertEqual(app.home.background.value, dark_background)
+        self.assertEqual(settings_view.background.value, dark_background)
+        self.assertEqual(app.home.status.background.value,
+                         themes.color('surface-variant'))
+
+        # Reopening marks the saved dark theme as primary and focuses it.
+        self.press(KeyKind.OK, 1011)
+        theme_view = app.navigation.current
+        self.assertIsInstance(theme_view, ThemeView)
+        self.assertEqual(app.navigation.depth, 3)
+        self.assertEqual(theme_view.selected_theme, 'dark')
+        self.assertEqual([b.style for b in theme_view.buttons],
+                         ['default', 'primary', 'default', 'default'])
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
+        # Focus another row then BACK: still dark and still saved as dark.
+        self.press(KeyKind.DOWN, 1012)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[2])
+        self.assertEqual([b.style for b in theme_view.buttons],
+                         ['default', 'primary', 'default', 'default'])
+        self.press(KeyKind.BACK, 1013)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertEqual(themes.get_theme().name, 'dark')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, '深色')
+        self.assertEqual(json.loads(self.sd.read_text())['data'],
+                         {MENU_FIELD_KEY: 'Text', THEME_KEY: 'dark'})
+
+        # Move focus down to the blue-dt row; OK saves that focused row and
+        # closes even though it was not primary.
+        self.press(KeyKind.OK, 1014)
+        theme_view = app.navigation.current
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
+        self.press(KeyKind.DOWN, 1015)
+        self.press(KeyKind.DOWN, 1016)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[3])
+        self.assertEqual([b.style for b in theme_view.buttons],
+                         ['default', 'primary', 'default', 'default'])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.press(KeyKind.OK, 1017)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertEqual(themes.get_theme().name, 'blue-dt')
+        self.assertEqual(settings_view.theme_button.trailing_label.value,
+                         '深色 (Blue)')
+        self.assertEqual(json.loads(self.sd.read_text())['data'],
+                         {MENU_FIELD_KEY: 'Text', THEME_KEY: 'blue-dt'})
+        blue_dt_settings_frame = reference_settings_frame()
+        self.assertEqual(self.display.calls[-1][5], blue_dt_settings_frame)
+        self.assertEqual(self.frame(), blue_dt_settings_frame)
+
+        self.press(KeyKind.BACK, 1018)
+        self.assertIs(app.navigation.current, app.home)
+        self.assertEqual(app.navigation.depth, 1)
+        self.assertIs(app.focus_manager.focused, app.home.buttons[3])
+        self.assertEqual(self.display.calls[-1][5], reference_home_frame(3))
+        self.assertEqual(self.frame(), reference_home_frame(3))
+
+        # Restart: a new store reads the saved blue-dt theme before building.
+        app.dispose()
+        app.stop()
+        self.app = None
+        fresh = self.make(settings=self.make_store())
+        self.assertEqual(themes.get_theme().name, 'blue-dt')
+        self.assertEqual(fresh.home.background.value, themes.color('background'))
+        fresh.pump(2000)
+        self.assertEqual(self.display.calls[-1][5], reference_home_frame(0))
+        self.assertEqual(self.frame(), reference_home_frame(0))
+
+
+class StartupThemeTests(TempSettingsMixin, unittest.TestCase):
+    def setUp(self):
+        self.previous = themes.set_theme('light')
+        self.addCleanup(themes.set_theme, self.previous)
+        self.make_root()
+        self.backend = native_host.HostNativeModule()
+        self.display = RecordingDisplay()
+        self.timeline = FakeTimeline()
+
+    def test_show_splash_applies_saved_theme_before_building_splash(self):
+        store = self.make_store()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(store.save({MENU_FIELD_KEY: 'Text',
+                                         THEME_KEY: 'blue-dt'}), ('sd', None))
+        shell = DeviceShell(
+            self.display, lambda: ScriptedKeyboard(), None,
+            initial_time='19:42', renderer=NativeRenderer(self.backend),
+            clock=self.timeline, now_ms=self.timeline,
+            sleep_ms=self.timeline.sleep, splash_min_visible_ms=10,
+            settings=store)
+        self.addCleanup(shell.dispose)
+        self.assertEqual(themes.get_theme().name, 'light')
+        shell.show_splash()
+        self.assertEqual(themes.get_theme().name, 'blue-dt')
+        self.assertEqual(len(self.display.calls), 1)
+        self.assertEqual(self.display.calls[0][0], 'show')
+        self.assertEqual(self.display.calls[0][5], retained_full_frame(build_splash()))
+
+
+if __name__ == '__main__':
+    unittest.main()

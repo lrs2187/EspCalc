@@ -83,6 +83,7 @@ class InputMethodView(ContentView):
                 line, font="regular16", color=foreground,
                 width=INPUT_CONTENT_WIDTH, height=23),
                 0, offset * INPUT_LINE_HEIGHT)
+            control.bind_theme(control.color, "on-background")
             self._line_controls.append(control)
         visible = top <= row < top + INPUT_MAX_LINES
         caret_x = column + INPUT_CARET_GAP
@@ -92,14 +93,16 @@ class InputMethodView(ContentView):
             height=INPUT_CARET_HEIGHT,
             background=_theme.color("primary") if visible else None),
             caret_x, caret_y)
-        self._body.place(Border(
+        divider = self._body.place(Border(
             width=INPUT_CONTENT_WIDTH, height=INPUT_DIVIDER_HEIGHT,
             background=_theme.color("outline-variant")),
             0, INPUT_DIVIDER_Y - INPUT_TEXT_Y)
+        divider.bind_theme(divider.background, "outline-variant")
         self._composition = self._body.place(TextBlock(
             session.composition, font="regular16", color=foreground,
             width=INPUT_CONTENT_WIDTH, height=23),
             0, INPUT_COMPOSITION_Y - INPUT_TEXT_Y)
+        self._composition.bind_theme(self._composition.color, "on-background")
         self._candidate_strip = self._body.place(StackPanel(
             orientation="horizontal", spacing=INPUT_CANDIDATE_GAP,
             width=INPUT_CONTENT_WIDTH, height=INPUT_CANDIDATE_HEIGHT),
@@ -116,6 +119,19 @@ class InputMethodView(ContentView):
         if self._disposed:
             return None
         return self.status.set_clock(time_text, colon_visible)
+
+    def _theme_changed(self):
+        Control._theme_changed(self)
+        # Only the visible caret takes the primary role; a hidden caret keeps
+        # its None background so a theme switch never makes it appear.
+        caret = self._caret
+        if (not self._disposed and caret is not None
+                and caret.background.value is not None):
+            try:
+                primary = _theme.color("primary")
+            except KeyError:
+                return
+            caret.background.set(primary)
 
     def _on_session_changed(self, session):
         if not self._disposed:

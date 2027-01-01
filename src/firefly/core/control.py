@@ -16,7 +16,7 @@ class Control:
         "margin", "horizontal_alignment", "vertical_alignment", "bounds",
         "parent", "children", "_host", "_measured_width", "_measured_height",
         "_desired_width", "_desired_height", "_property_subscriptions",
-        "_invalid_bounds", "_disposed",
+        "_invalid_bounds", "_disposed", "_theme_bindings",
     )
 
     def __init__(self, width=None, height=None, min_width=0, min_height=0,
@@ -33,6 +33,9 @@ class Control:
         self._property_subscriptions = []
         self._invalid_bounds = None
         self._disposed = False
+        self._theme_bindings = []
+        from .. import themes as _themes
+        _themes.watch_theme(self)
         m = Invalidation.AFFECTS_MEASURE
         self.width = Property(width, m, validate_dimension)
         self.height = Property(height, m, validate_dimension)
@@ -61,6 +64,44 @@ class Control:
     def _invalidate(self, kind):
         if self._host is not None:
             self._host.on_control_invalidated(self, kind)
+
+    def bind_theme(self, prop, role, backdrop=None, alpha=None):
+        """Keep ``prop`` in sync with an active-theme role.
+
+        With ``backdrop`` the value is the blended colour of ``role`` over
+        ``backdrop`` at ``alpha``.  Roles missing from a custom theme are
+        skipped rather than raising during a theme switch.
+        """
+        if not isinstance(prop, Property):
+            raise TypeError("bind_theme expects a Property")
+        if not isinstance(role, str) or not role:
+            raise ValueError("theme role must be a non-empty string")
+        if (backdrop is None) != (alpha is None):
+            raise ValueError("blended theme colours need both backdrop and alpha")
+        self._theme_bindings.append((prop, role, backdrop, alpha))
+        self._refresh_theme_binding(prop, role, backdrop, alpha)
+        return self
+
+    @staticmethod
+    def _resolve_theme_value(role, backdrop, alpha):
+        from .. import themes as _themes
+        if backdrop is None:
+            return _themes.color(role)
+        return _themes.blend(role, backdrop, alpha)
+
+    def _refresh_theme_binding(self, prop, role, backdrop, alpha):
+        try:
+            value = self._resolve_theme_value(role, backdrop, alpha)
+        except KeyError:
+            return False
+        prop.set(value)
+        return True
+
+    def _theme_changed(self):
+        if self._disposed:
+            return
+        for prop, role, backdrop, alpha in tuple(self._theme_bindings):
+            self._refresh_theme_binding(prop, role, backdrop, alpha)
 
     def set_invalidation_bounds(self, rect):
         """Optionally widen the region a property change marks dirty."""
@@ -231,6 +272,9 @@ class Control:
     def _dispose_contents(self):
         # Subclasses may mark themselves disposed before releasing callbacks to
         # prevent reentrancy; they still need the retained tree cleanup.
+        from .. import themes as _themes
+        _themes.unwatch_theme(self)
+        self._theme_bindings = []
         for subscription in self._property_subscriptions:
             subscription.dispose()
         self._property_subscriptions = []

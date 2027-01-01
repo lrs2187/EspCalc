@@ -53,9 +53,10 @@ class HomeView(ContentView):
             show_back=False))
         # The status bar and body are two rows of one vertical stack.
         self.body = self.layout.add(StackPanel(spacing=8, margin=(8, 0, 8, 0)))
-        self.body.add(TextBlock(WELCOME, font='regular16',
+        welcome = self.body.add(TextBlock(WELCOME, font='regular16',
                                 color=_theme.color('on-background'),
                                 height=23, align='center'))
+        welcome.bind_theme(welcome.color, 'on-background')
         buttons = []
         for label, glyph, style, action_name in HOME_ENTRIES:
             buttons.append(self.body.add(Button(
@@ -79,6 +80,8 @@ class HomeView(ContentView):
         opened = False
         if action_name == "menu":
             opened = self._open_menu()
+        elif action_name == "settings":
+            opened = self._open_settings()
         handler = self.action_handler
         if handler is not None:
             handler(action_name, now_ms)
@@ -99,6 +102,24 @@ class HomeView(ContentView):
         except BaseException:
             if menu.parent is None and not menu._disposed:
                 menu.dispose()
+            raise
+        return True
+
+    def _open_settings(self):
+        navigator = self.navigator
+        if navigator is None:
+            return False
+        from .settings import SettingsView
+        view = SettingsView(
+            parent_page_name=self.title,
+            time_text=self.status.time_text,
+            colon_visible=self.status.colon_visible,
+            settings=self._settings)
+        try:
+            navigator.push(view, initial_focus=view.theme_button)
+        except BaseException:
+            if view.parent is None and not view._disposed:
+                view.dispose()
             raise
         return True
 

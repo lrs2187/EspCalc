@@ -20,6 +20,7 @@ THEMES = {
     BLUE_DT_THEME.name: BLUE_DT_THEME,
 }
 _active_theme = LIGHT_THEME
+_theme_watchers = []
 
 
 def register_theme(theme):
@@ -44,8 +45,33 @@ def set_theme(name):
     if name not in THEMES:
         raise KeyError("unknown theme: %s" % name)
     previous = _active_theme.name
-    _active_theme = THEMES[name]
+    theme = THEMES[name]
+    if theme is _active_theme:
+        return previous
+    _active_theme = theme
+    for watcher in tuple(_theme_watchers):
+        callback = getattr(watcher, "_theme_changed", None)
+        if callback is not None:
+            callback()
     return previous
+
+
+def watch_theme(watcher):
+    """Register an object whose _theme_changed() runs after a theme switch."""
+    if watcher is None:
+        raise TypeError("watch_theme expects a watcher")
+    if watcher not in _theme_watchers:
+        _theme_watchers.append(watcher)
+    return watcher
+
+
+def unwatch_theme(watcher):
+    """Stop notifying a watcher; unknown watchers are ignored."""
+    for index, item in enumerate(_theme_watchers):
+        if item is watcher:
+            del _theme_watchers[index]
+            return True
+    return False
 
 
 def color(role):
@@ -67,6 +93,7 @@ __all__ = [
     "ThemeBase", "LightTheme", "DarkTheme", "BlueLTTheme", "BlueDTTheme",
     "LIGHT_SCHEME", "DARK_SCHEME", "BLUE_LT_SCHEME", "BLUE_DT_SCHEME",
     "LIGHT_THEME", "DARK_THEME", "BLUE_LT_THEME", "BLUE_DT_THEME", "THEMES",
-    "rgb565", "register_theme", "get_theme", "set_theme", "color", "blend",
+    "rgb565", "register_theme", "get_theme", "set_theme", "watch_theme",
+    "unwatch_theme", "color", "blend",
     "LOGICAL_WIDTH", "LOGICAL_HEIGHT", "BUTTON_WIDTH", "BUTTON_HEIGHT", "FOCUS_OUTSET",
 ]

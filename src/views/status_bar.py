@@ -76,22 +76,28 @@ class StatusBar(Grid):
                           horizontal_alignment=horizontal_alignment,
                           vertical_alignment=vertical_alignment,
                           background=_theme.color("surface-variant"))
+        self.bind_theme(self.background, "surface-variant")
         foreground = _theme.color("on-surface-variant")
         # Figma's back group uses 80% On Surface Variant over the bar.
         back_foreground = _theme.blend("on-surface-variant", "surface-variant", 204)
         self._left = StackPanel(orientation="horizontal", spacing=0)
         if show_back:
-            self._left.add(Icon("arrow_left", color=back_foreground, width=16, height=16,
+            back_icon = self._left.add(Icon("arrow_left", color=back_foreground, width=16, height=16,
                                 margin=(STATUS_PADDING, 0, 0, 0),
                                 vertical_alignment="center"))
-            self._left.add(TextBlock(parent_page_name, font="regular14",
+            back_icon.bind_theme(back_icon.color, "on-surface-variant",
+                                 "surface-variant", 204)
+            parent_text = self._left.add(TextBlock(parent_page_name, font="regular14",
                                      color=back_foreground, width=measure_text(parent_page_name, "regular14"),
                                      height=20, vertical_alignment="center"))
+            parent_text.bind_theme(parent_text.color, "on-surface-variant",
+                                   "surface-variant", 204)
         if page_name:
-            self._left.add(TextBlock(page_name, font="regular14", color=foreground,
+            page_text = self._left.add(TextBlock(page_name, font="regular14", color=foreground,
                                      width=measure_text(page_name, "regular14"), height=20,
                                      margin=(STATUS_GAP, 0, 0, 0),
                                      vertical_alignment="center"))
+            page_text.bind_theme(page_text.color, "on-surface-variant")
         self.add(self._left, column=0)
         effective_width = width if width is not None else _theme.LOGICAL_WIDTH
         self._clock_x = effective_width - STATUS_PADDING - CLOCK_FRAME_WIDTH
@@ -104,6 +110,7 @@ class StatusBar(Grid):
                                align="right", vertical_alignment="center")
         self.clock.set_invalidation_bounds((effective_width - STATUS_CLOCK_REGION_WIDTH,
                                             0, STATUS_CLOCK_REGION_WIDTH, STATUS_HEIGHT))
+        self.clock.bind_theme(self.clock.color, "on-surface-variant")
         # Figma right side: [line/IME status slot, 2 px gaps] 4 px [clock],
         # with 4 px right padding.  Keeping the (possibly empty) slot in flow
         # fixes the clock frame at x=275 even when no indicators are active.
@@ -160,6 +167,7 @@ class StatusBar(Grid):
                              width=max(STATUS_LINE_MIN_WIDTH,
                                        measure_text(label, "regular14")), height=20,
                              vertical_alignment="center")
+            line.bind_theme(line.color, "on-surface-variant")
             slot.add(line)
             self._aux.append(line)
         for indicator in self._indicators:
@@ -175,6 +183,7 @@ class StatusBar(Grid):
             else:
                 control = Icon(_ICON_INDICATORS[indicator], color=foreground,
                                width=16, height=16, vertical_alignment="center")
+            control.bind_theme(control.color, "on-surface-variant")
             slot.add(control)
             self._aux.append(control)
 

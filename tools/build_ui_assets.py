@@ -47,7 +47,7 @@ OUT = SRC / 'firefly' / 'core' / 'assets.py'
 ASCII = ''.join(chr(i) for i in range(32, 127))
 # Chinese covers current UI labels and the interactive desktop hints.  This is
 # deliberately a small glyph cache, not an attempt to bake all 33k codepoints.
-HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹'
+HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹题浅深色'
 # Characters from the Figma InputMethod / MessageBox / Menu screens.
 HAN_SAMPLE = '龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹测试消息取消’'
 # Generic MessageBox copy for discard and save-and-exit confirmations
@@ -111,11 +111,12 @@ def make_fonts():
 # friendly keys are the stable names used by buttons/fields/screens.  The
 # menu key remains 'apps_list' even though the new drawing is a list/menu.
 UI_ICONS = {
-    'arrow_right': 0xF181,  # legacy navigation symbol
+    'arrow_right': 0xE44E,  # Fluent arrow_right used by Figma buttons
     'calculator': 0xE2FE,
     'apps_list': 0xE075,   # main menu
     'apps': 0xE06F,        # quick apps
     'settings': 0xEF27,    # gear, also the default TextField icon
+    'theme': 0xE5CB,       # Settings row leading icon (half-filled circle)
     'cancel': 0xE671,      # MessageBox right icon (cross)
     'check': 0xE424,       # MessageBox right icon (tick)
 }

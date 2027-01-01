@@ -103,6 +103,9 @@ class DeviceShell:
             raise RuntimeError("device shell is disposed")
         if self._splash_host is not None or self.app is not None:
             raise RuntimeError("device shell has already started")
+        if self.settings is not None:
+            from settings import apply_saved_theme
+            apply_saved_theme(self.settings)
         started = self.now_ms()
         self._splash_view = build_splash()
         self._splash_host = RetainedHost(

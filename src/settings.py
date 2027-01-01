@@ -20,7 +20,48 @@ SD_SETTINGS_PATH = "/sd/settings.json"
 FLASH_SETTINGS_PATH = "/settings.json"
 SETTINGS_VERSION = 1
 MENU_FIELD_KEY = "menu_field_value"
+THEME_KEY = "theme"
+THEME_DEFAULT = "light"
+THEME_ORDER = ("light", "dark", "blue-lt", "blue-dt")
+THEME_LABELS = {
+    "light": "浅色",
+    "dark": "深色",
+    "blue-lt": "浅色 (Blue)",
+    "blue-dt": "深色 (Blue)",
+}
 DEFAULT_SETTINGS = {MENU_FIELD_KEY: "Text"}
+
+
+def normalize_theme(value):
+    """Return a supported theme name, falling back to the default."""
+    if isinstance(value, str) and value in THEME_ORDER:
+        return value
+    return THEME_DEFAULT
+
+
+def read_theme_name(settings):
+    """Read the persisted theme name without mutating the store."""
+    if settings is None:
+        return THEME_DEFAULT
+    try:
+        data = settings.load()
+    except Exception:
+        return THEME_DEFAULT
+    if not isinstance(data, dict):
+        return THEME_DEFAULT
+    return normalize_theme(data.get(THEME_KEY))
+
+
+def apply_saved_theme(settings):
+    """Select the persisted theme (falling back to the default) and return it."""
+    from firefly import themes
+    name = read_theme_name(settings)
+    try:
+        themes.set_theme(name)
+    except KeyError:
+        name = THEME_DEFAULT
+        themes.set_theme(name)
+    return name
 
 
 class SettingsStore:

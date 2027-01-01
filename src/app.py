@@ -56,6 +56,9 @@ class EspCalcApp(Application):
         _validate_clock(self._time_text)
         if not isinstance(self._time_colon, bool):
             raise TypeError("colon_visible must be True or False")
+        if self.settings is not None:
+            from settings import apply_saved_theme
+            apply_saved_theme(self.settings)
         manager = FocusManager()
         root = FocusWrapper(manager)
         navigation = NavigationView(manager)

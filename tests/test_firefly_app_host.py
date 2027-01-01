@@ -16,7 +16,8 @@ import native_host  # noqa: E402
 from firefly import KeyKind  # noqa: E402
 from firefly.core import KeyEvent, RGB565Surface  # noqa: E402
 from firefly.controls import ContentView, StackPanel, TextBlock  # noqa: E402
-from views import (HomeView, MenuView, build_home)  # noqa: E402
+from views.home import HomeView, build_home  # noqa: E402
+from views.menu import MenuView  # noqa: E402
 from views.common.input_method import (InputMethodView, CLEAR_HEADER,
     CLEAR_MESSAGE, CLEAR_CANCEL, CLEAR_CONFIRM, SAVE_EXIT_HEADER,
     SAVE_EXIT_MESSAGE, SAVE_EXIT_KEEP, SAVE_EXIT_CONFIRM, DISCARD_HEADER,

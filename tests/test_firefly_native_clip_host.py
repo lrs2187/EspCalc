@@ -18,7 +18,8 @@ import native_host  # noqa: E402
 from firefly import themes as theme  # noqa: E402
 from firefly.controls import Button, Canvas, Image, TextBlock  # noqa: E402
 from firefly.controls.fields import Icon, InputSelect, TextField  # noqa: E402
-from views import MenuView, build_home  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.menu import MenuView  # noqa: E402
 from views.common.input_method import InputMethodView  # noqa: E402
 from firefly.input_method.layout import (  # noqa: E402
     INPUT_DEFAULT_CANDIDATES, INPUT_DEFAULT_COMPOSITION, INPUT_DEFAULT_SELECTED,

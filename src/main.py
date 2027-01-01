@@ -14,7 +14,8 @@ from core import ST7789
 from core.storage import mount_sd, release_sd, SD_PATH
 from core.keyboard import MatrixKeyboard, DEBOUNCE_MS, KEY_ROLES
 from core.rtc import PCF8563
-from views import CLOCK_FALLBACK, MIN_VISIBLE_MS
+from views.common.status_bar import CLOCK_FALLBACK
+from views.splash import MIN_VISIBLE_MS
 from firefly.core.font import (install_ttf_fonts, install_icon_font,
                              install_prebaked_fonts, ICON_TTF_PATH,
                              TTF_DIR as FLASH_TTF_DIR, SD_TTF_DIR, PREBAKED_PATH)

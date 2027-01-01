@@ -15,7 +15,7 @@ from firefly.core import FocusManager, KeyEvent  # noqa: E402
 from firefly.core.input import KeyEventKind  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
-from views import AboutView  # noqa: E402
+from views.settings_views.about import AboutView  # noqa: E402
 from views.settings_views.about import (ABOUT_SCROLL_STEP,  # noqa: E402
                                          ABOUT_VIEWPORT_HEIGHT)
 

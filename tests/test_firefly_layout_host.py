@@ -23,8 +23,11 @@ from firefly.core.property import Invalidation  # noqa: E402
 from firefly.input_method.session import InputMethodSession  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
-from views import (  # noqa: E402
-    InputMethodView, MenuView, MessageBoxView, build_home, build_splash)
+from views.common.input_method import InputMethodView  # noqa: E402
+from views.common.message_box import MessageBoxView  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.menu import MenuView  # noqa: E402
+from views.splash import build_splash  # noqa: E402
 
 
 class RecordingDisplay:

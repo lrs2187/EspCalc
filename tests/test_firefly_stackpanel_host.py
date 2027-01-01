@@ -22,7 +22,10 @@ from firefly.input_method.layout import (  # noqa: E402
     INPUT_DEFAULT_SELECTED, INPUT_DEFAULT_TEXT, candidate_window)
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
-from views import InputMethodView, MenuView, MessageBoxView, build_home  # noqa: E402
+from views.common.input_method import InputMethodView  # noqa: E402
+from views.common.message_box import MessageBoxView  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.menu import MenuView  # noqa: E402
 
 
 class RecordingDisplay:

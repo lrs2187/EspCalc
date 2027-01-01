@@ -14,7 +14,7 @@ import native_host  # noqa: E402
 from firefly import Dispatcher, themes as theme  # noqa: E402
 from firefly.core import Binding, DirtyRegion, Invalidation, Property, RGB565Surface  # noqa: E402
 from firefly.controls import Canvas, TextBlock  # noqa: E402
-from views import build_home  # noqa: E402
+from views.home import build_home  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
 

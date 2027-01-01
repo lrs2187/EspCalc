@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from settings import (DEFAULT_SETTINGS, FLASH_SETTINGS_PATH, MENU_FIELD_KEY,
                       SD_SETTINGS_PATH, SETTINGS_VERSION, SettingsStore)
-from views import MenuView
+from views.menu import MenuView
 
 
 def document(value, version=SETTINGS_VERSION):

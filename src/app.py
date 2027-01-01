@@ -11,7 +11,8 @@ from firefly.core.focus import FocusManager
 from firefly.input import InputService
 from firefly.native import NativeRenderer
 from firefly.rendering import RetainedHost
-from views import CLOCK_FALLBACK, build_home
+from views.common.status_bar import CLOCK_FALLBACK
+from views.home import build_home
 
 
 class EspCalcApp(Application):

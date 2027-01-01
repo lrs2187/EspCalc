@@ -18,7 +18,8 @@ sys.path.insert(0, str(HERE))
 import native_host  # noqa: E402
 from firefly.application import Application  # noqa: E402
 from firefly.controls import Image  # noqa: E402
-from views import build_home, build_splash  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.splash import build_splash  # noqa: E402
 from firefly.core import RGB565Surface  # noqa: E402
 from firefly import themes as firefly_themes  # noqa: E402
 from startup import DeviceShell  # noqa: E402

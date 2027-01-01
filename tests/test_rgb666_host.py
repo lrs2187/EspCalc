@@ -15,7 +15,10 @@ from firefly.controls import Border, TextBlock  # noqa: E402
 from firefly.core import RGB565Surface, RGB666Surface  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
-from views import SettingsHomeView, ThemeView, build_home, build_splash  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.settings_views.home import SettingsHomeView  # noqa: E402
+from views.settings_views.theme import ThemeView  # noqa: E402
+from views.splash import build_splash  # noqa: E402
 
 
 class RecordingDisplay:

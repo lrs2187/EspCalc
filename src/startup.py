@@ -6,9 +6,9 @@ this shell.  Host tests inject clocks and a keyboard through the same seam.
 """
 import time
 
-from views import MIN_VISIBLE_MS, CLOCK_FALLBACK, build_splash
+from views.common.status_bar import CLOCK_FALLBACK
+from views.splash import MIN_VISIBLE_MS, build_splash
 from firefly.dispatcher import Dispatcher
-from app import EspCalcApp
 from firefly.native import NativeRenderer
 from firefly.rendering import RetainedHost
 
@@ -149,6 +149,9 @@ class DeviceShell:
         if host is not None:
             host.dispose()
         started = self.now_ms()
+        # The application and page stack are not needed to paint Splash;
+        # load them only when the splash has already been shown and held.
+        from app import EspCalcApp
         keyboard = self.keyboard_factory()
         app = EspCalcApp(keyboard, self.display, renderer=self.renderer,
                          clock=self.clock, time_text=self.initial_time,

@@ -29,7 +29,9 @@ from quickapps.loader import LoaderError, discover_apps, load_app  # noqa: E402
 from quickapps.manifest import (DEFAULT_ICON, MAX_MANIFEST_BYTES, ManifestError,  # noqa: E402
     parse_icon, parse_manifest, read_manifest)
 from quickapps.runtime import QuickAppRuntime  # noqa: E402
-from views import MessageBoxView, QuickAppView, QuickAppsView, build_home  # noqa: E402
+from views.common.message_box import MessageBoxView  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.quickapps import QuickAppView, QuickAppsView  # noqa: E402
 
 APPS_DIR = ROOT / "resources" / "apps"
 FONT_DIR = ROOT / "resources" / "fonts" / "EspCalcSans"

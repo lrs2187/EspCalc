@@ -16,7 +16,9 @@ from firefly.themes import (LIGHT_SCHEME, DARK_SCHEME, LIGHT_THEME,  # noqa: E40
     DARK_THEME, BLUE_LT_SCHEME, BLUE_DT_SCHEME, BLUE_LT_THEME, BLUE_DT_THEME,
     ThemeBase, LightTheme, DarkTheme, BlueLTTheme, BlueDTTheme, THEMES, get_theme,
     register_theme, set_theme, rgb565)
-from views import StatusBar, build_home, build_splash  # noqa: E402
+from views.common.status_bar import StatusBar  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.splash import build_splash  # noqa: E402
 from firefly.core import RGB565Surface  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.native.scene import compile_controls  # noqa: E402

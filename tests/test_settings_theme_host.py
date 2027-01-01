@@ -24,8 +24,11 @@ from settings import (DEFAULT_SETTINGS, MENU_FIELD_KEY, THEME_DEFAULT,
                       THEME_KEY, THEME_LABELS, THEME_ORDER, SettingsStore,
                       apply_saved_theme, normalize_theme, read_theme_name)
 from startup import DeviceShell  # noqa: E402
-from views import (AboutView, SettingsHomeView, ThemeView, build_home,  # noqa: E402
-                   build_splash)
+from views.home import build_home  # noqa: E402
+from views.settings_views.about import AboutView  # noqa: E402
+from views.settings_views.home import SettingsHomeView  # noqa: E402
+from views.settings_views.theme import ThemeView  # noqa: E402
+from views.splash import build_splash  # noqa: E402
 from versions import UI_VERSION, read_versions  # noqa: E402
 
 

@@ -13,7 +13,9 @@ import native_host  # noqa: E402
 from firefly import Application, Dispatcher, InputService, KeyKind  # noqa: E402
 from firefly.controls import (Border, Button, Canvas, ContentView, FocusWrapper,  # noqa: E402
                               NavigationView)
-from views import MenuView, QuickAppsView, build_home  # noqa: E402
+from views.home import build_home  # noqa: E402
+from views.menu import MenuView  # noqa: E402
+from views.quickapps import QuickAppsView  # noqa: E402
 from firefly.core import (Control, FocusManager, KeyEvent, KeyEventKind,  # noqa: E402
                           RGB565Surface)
 from firefly.native import NativeRenderer  # noqa: E402

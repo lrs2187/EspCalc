@@ -20,6 +20,7 @@ from firefly.application import Application  # noqa: E402
 from firefly.controls import Image  # noqa: E402
 from views import build_home, build_splash  # noqa: E402
 from firefly.core import RGB565Surface  # noqa: E402
+from firefly import themes as firefly_themes  # noqa: E402
 from startup import DeviceShell  # noqa: E402
 from app import EspCalcApp  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
@@ -329,7 +330,12 @@ class StartupSmokeTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.ExitStack() as stack:
             enter = stack.enter_context
-            enter(mock.patch.object(device_main, 'ST7789', lambda: panel))
+            # The startup smoke frames are 16-bit reference goldens; keep this
+            # host run on RGB565 even though the board default is RGB666.
+            real_set_pixel_format = firefly_themes.set_pixel_format
+            enter(mock.patch.object(firefly_themes, 'set_pixel_format',
+                                    lambda name: real_set_pixel_format('rgb565')))
+            enter(mock.patch.object(device_main, 'ST7789', lambda **kwargs: panel))
             enter(mock.patch.object(device_main, 'PCF8563', FakeRTC))
             enter(mock.patch.object(device_main, 'mount_sd', lambda path: (None, 'host smoke')))
             enter(mock.patch.object(device_main, '_confirm_ota_boot', lambda: 'host'))
@@ -450,7 +456,10 @@ class StartupFontTimingTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.ExitStack() as stack:
             enter = stack.enter_context
-            enter(mock.patch.object(device_main, 'ST7789', lambda: panel))
+            real_set_pixel_format = firefly_themes.set_pixel_format
+            enter(mock.patch.object(firefly_themes, 'set_pixel_format',
+                                    lambda name: real_set_pixel_format('rgb565')))
+            enter(mock.patch.object(device_main, 'ST7789', lambda **kwargs: panel))
             enter(mock.patch.object(device_main, 'PCF8563', FakeRTC))
             enter(mock.patch.object(device_main, 'mount_sd', lambda path: (None, 'host test')))
             enter(mock.patch.object(device_main, '_confirm_ota_boot', lambda: 'host'))

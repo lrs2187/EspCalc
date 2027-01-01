@@ -1,6 +1,6 @@
 """Thin Python boundary over the native C clipped engine."""
 from ..core.renderer import IRenderer
-from ..core.surface import RGB565Surface
+from ..core.surface import RGB565Surface, RGB666Surface
 from .scene import compile_controls, compile_node_clips
 
 
@@ -37,8 +37,18 @@ class NativeRenderer(IRenderer):
         height = surface.height
         if clip is None:
             clip = (0, 0, width, height)
+        if isinstance(surface, RGB666Surface):
+            render_nodes = getattr(self._get_backend(), "render_nodes_clip_rgb666", None)
+            if render_nodes is None:
+                raise RuntimeError("native backend has no RGB666 renderer; rebuild firmware")
+            scene = self._scene_for(root)
+            if self._clips is None:
+                self._clips = compile_node_clips(root, width, height)
+            render_nodes(scene, width, height, surface.pixels, surface.width,
+                         surface.height, clip, self._clips)
+            return
         if not isinstance(surface, RGB565Surface):
-            raise TypeError("NativeRenderer needs an RGB565Surface")
+            raise TypeError("NativeRenderer needs an RGB565Surface or RGB666Surface")
         scene = self._scene_for(root)
         if self._clips is None:
             self._clips = compile_node_clips(root, width, height)

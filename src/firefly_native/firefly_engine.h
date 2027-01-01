@@ -174,6 +174,15 @@ int ff_render_nodes_clip(const ff_scene *scene, int32_t width, int32_t height,
                          uint8_t *pixels, int32_t surface_width, int32_t surface_height,
                          const ff_box *clip, const ff_box *node_clips);
 
+/* RGB666 variants: identical scene/layout ABI, but pixels are three-byte
+ * left-aligned 6-bit RGB and theme/node colours are 0xRRGGBB. */
+int ff666_render_nodes_clip(const ff_scene *scene, int32_t width, int32_t height,
+                            uint8_t *pixels, int32_t surface_width, int32_t surface_height,
+                            const ff_box *clip, const ff_box *node_clips);
+int ff666_render_clip(const ff_scene *scene, int32_t width, int32_t height,
+                      uint8_t *pixels, int32_t surface_width, int32_t surface_height,
+                      const ff_box *clip);
+
 #ifdef __cplusplus
 }
 #endif

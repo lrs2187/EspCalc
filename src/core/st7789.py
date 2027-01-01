@@ -1,7 +1,7 @@
 """ESPCalc's 2.8-inch ST7789 panel as a 320 x 240 landscape display.
 
 This is the only layer that touches SPI/Pin for the LCD.  Firefly UI hands it
-an RGB565 Surface; applications never address the panel directly.  By default
+an RGB565 or RGB666 Surface; applications never address the panel directly.  By default
 it owns machine.SPI(1).  A board configuration that must share SCK/MOSI with
 the microSD card can instead pass the native SharedSPI transport as `bus`,
 after the SD card has initialized SPI3 on those pins.
@@ -19,11 +19,15 @@ class ST7789:
     # Landcape with origin at the portrait bottom-left (180 degrees from the
     # first 0x60 attempt, which the hardware check reported upside down).
     _MADCTL_LANDSCAPE = 0xA0
+    PIXEL_FORMATS = {'rgb565': b'\x55', 'rgb666': b'\x66'}
 
-    def __init__(self, spi_id=1, baudrate=SPI_HZ, bus=None):
+    def __init__(self, spi_id=1, baudrate=SPI_HZ, bus=None, pixel_format='rgb565'):
+        if pixel_format not in self.PIXEL_FORMATS:
+            raise ValueError('unsupported pixel format: %s' % (pixel_format,))
         self.width = self.WIDTH
         self.height = self.HEIGHT
         self.baudrate = baudrate
+        self.pixel_format = pixel_format
         # Keep the backlight off until a frame is in GRAM: no white flash.
         self.bl = machine.Pin(8, machine.Pin.OUT, value=0)
         self.cs = machine.Pin(16, machine.Pin.OUT, value=1)
@@ -65,7 +69,7 @@ class ST7789:
         time.sleep_ms(150)
         self._command(0x11)                    # SLPOUT
         time.sleep_ms(120)
-        self._command(0x3A, b'\x55')           # RGB565 pixels
+        self._command(0x3A, self.PIXEL_FORMATS[self.pixel_format])  # COLMOD: RGB565/RGB666
         self._command(0x36, bytes((self._MADCTL_LANDSCAPE,)))
         self._command(0xB2, b'\x0c\x0c\x00\x33\x33')  # PORCTRL
         self._command(0xB7, b'\x35')           # GCTRL
@@ -88,7 +92,7 @@ class ST7789:
         self.bl.value(1 if on else 0)
 
     def show(self, surface):
-        """Copy a full RGB565 Surface to GRAM.  The old frame stays visible
+        """Copy a full pixel Surface to GRAM.  The old frame stays visible
         throughout this CPU-to-display transfer; backlight state is unchanged.
         """
         if surface.width != self.width or surface.height != self.height:
@@ -115,8 +119,8 @@ class ST7789:
     def show_region(self, surface, x, y):
         """Replace only a rectangular window, leaving all other GRAM intact.
 
-        surface contains just the w*h replacement pixels in row-major RGB565
-        order.  The shell uses this for the small status clock so blinking does
+        surface contains just the w*h replacement pixels in row-major
+        RGB565 (2-byte) or RGB666 (3-byte) order.  The shell uses this for the small status clock so blinking does
         not redraw the whole Home screen or stall the key scanner.
         """
         w, h = surface.width, surface.height

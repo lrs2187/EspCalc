@@ -21,6 +21,7 @@ THEMES = {
 }
 _active_theme = LIGHT_THEME
 _theme_watchers = []
+_pixel_format = "rgb565"
 
 
 def register_theme(theme):
@@ -74,13 +75,41 @@ def unwatch_theme(watcher):
     return False
 
 
+def set_pixel_format(name):
+    """Select the colour format returned by color()/blend(): rgb565 or rgb666."""
+    global _pixel_format
+    if name not in ("rgb565", "rgb666"):
+        raise ValueError("unknown pixel format: %s" % (name,))
+    previous = _pixel_format
+    _pixel_format = name
+    return previous
+
+
+def pixel_format():
+    return _pixel_format
+
+
+def _pack_rgb(rgb):
+    return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
+
+
 def color(role):
+    if _pixel_format == "rgb666":
+        # 24-bit sRGB token; the RGB666 engine writes the top six bits per channel.
+        return _pack_rgb(_active_theme.rgb(role))
     return _active_theme.color(role)
 
 
 def blend(foreground, backdrop, alpha):
-    """Blend two active-theme roles at alpha; the result is an RGB565 colour."""
-    return _active_theme.blend(foreground, backdrop, alpha)
+    """Blend two active-theme roles at alpha in the active pixel format."""
+    if _pixel_format != "rgb666":
+        return _active_theme.blend(foreground, backdrop, alpha)
+    if not isinstance(alpha, int) or isinstance(alpha, bool) or not 0 <= alpha <= 255:
+        raise ValueError("alpha must be an integer 0..255")
+    source = _active_theme.rgb(foreground)
+    back = _active_theme.rgb(backdrop)
+    inv = 255 - alpha
+    return _pack_rgb(tuple((source[i] * alpha + back[i] * inv + 127) // 255 for i in range(3)))
 
 
 LOGICAL_WIDTH = 320
@@ -94,6 +123,6 @@ __all__ = [
     "LIGHT_SCHEME", "DARK_SCHEME", "BLUE_LT_SCHEME", "BLUE_DT_SCHEME",
     "LIGHT_THEME", "DARK_THEME", "BLUE_LT_THEME", "BLUE_DT_THEME", "THEMES",
     "rgb565", "register_theme", "get_theme", "set_theme", "watch_theme",
-    "unwatch_theme", "color", "blend",
+    "unwatch_theme", "color", "blend", "set_pixel_format", "pixel_format",
     "LOGICAL_WIDTH", "LOGICAL_HEIGHT", "BUTTON_WIDTH", "BUTTON_HEIGHT", "FOCUS_OUTSET",
 ]

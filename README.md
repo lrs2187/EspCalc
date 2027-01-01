@@ -30,9 +30,9 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 
 ### 验证快照
 
-- **主机**：24 套回归，覆盖服务/保留式控件、自动 measure/arrange、StackPanel/Grid/Canvas、真实 C clip 与 golden、脏区/flush、焦点/导航/滚动、编辑器、绑定、默认入口、状态栏对齐和原始键盘事件到 Button/TextField 的 EXE 激活链路，以及低层字体/T9/键盘逻辑；2026-12-26 实测 239 项：238 通过、1 项跳过、0 失败。
-- **实板**：最新状态栏对齐后的 Python UI 已部署到 COM4（67 文件逐项 SHA 回读一致，仅 Python、未重烧固件）；干净启动完成 Splash→Home，串口桥注入真实 EXE 角色依次激活 Home/Menu/对话框按钮，另以真实 ST7789 核对中英文状态槽；40 轮导航/编辑/对话框/定时刷新压力通过（400 次泵、平均 224,828 µs、稳态堆无下降），最终恢复新默认 UI live。详见 [Firefly 新架构与实施状态](docs/firefly.md)。
-- **固件**：MicroPython v1.29.0 自定义固件，含 `render_clip`/`render_nodes_clip` 的 Firefly C 引擎。
+- **主机**：30 套纯主机回归，覆盖服务/保留式控件、自动 measure/arrange、StackPanel/Grid/Canvas、真实 C clip 与 golden、脏区/flush、焦点/导航/滚动、编辑器、绑定、默认入口、状态栏对齐、设置/主题页、RGB565/RGB666 渲染、原始键盘事件到 Button/TextField 的 EXE 激活链路，以及低层字体/T9/键盘逻辑。2027-01-01 实测 `test_*host*.py` 265 项中仅 2 项因主机缺少板端 `/sd/resources/t9/zh.t9` 文件报错；整个 `tests/` 目录 333 项中 10 项为既有的 MicroPython 硬件模块/板端词库环境依赖错误，其余通过。
+- **实板**：`0.4.0-rgb666` 固件（同时支持 RGB565/RGB666）仍在 `ota_0`；按实测反馈已将 Python UI 的 `DISPLAY_PIXEL_FORMAT` 切回 `'rgb565'` 并重新部署到 COM4（73 文件逐项 SHA 回读一致）。干净启动日志确认 `DISPLAY_READY ... pixel_format=rgb565`、`HOME_INTERACTIVE 1`、`HOME_LOOP retained`、`RESULT PASS SPLASH_VISIBLE_MS>=1000`，板子现运行 RGB565 渲染的 Home。
+- **固件**：MicroPython v1.29.0 自定义固件，含 `render_clip`/`render_nodes_clip`（RGB565）与 `render_nodes_clip_rgb666`（18-bit，ST7789 COLMOD 0x66）；`src/main.py` 的 `DISPLAY_PIXEL_FORMAT` 默认 `'rgb565'`，设为 `'rgb666'` 可启用实验路径。
 
 复跑方法见下方「快速开始」。`docs/design/firefly-ui.md` 与 `docs/testing/` 的旧 UI 记录是迁移前历史快照，其中旧包、旧测试和旧预览脚本路径已退役。
 
@@ -55,7 +55,7 @@ EspCalc 是一台自制的掌上科学计算器：2.8 英寸彩屏、50 键实�
 
 ```text
 物理按键/串口桥 → EspCalcKeyboard → InputService/hooks → FocusManager → NavigationView → Control.paint
-Property/Binding setter → 失效与脏区 → Dispatcher.flush → NativeRenderer(C, per-node clip) → RGB565 → DisplayST7789.show_region
+Property/Binding setter → 失效与脏区 → Dispatcher.flush → NativeRenderer(C, per-node clip) → RGB565/RGB666 → DisplayST7789.show_region
 ```
 
 - **UI 基础设施** `src/firefly/core/`：Subscription、Property/Binding、Control 与像素级生效 clip、DirtyRegion、FocusManager、Surface、字体/预烘/T9 低层与文本布局。
@@ -63,7 +63,7 @@ Property/Binding setter → 失效与脏区 → Dispatcher.flush → NativeRende
 - **可复用控件与逻辑** `src/firefly/controls/`：Border/Button/TextBlock/Image、ContentView、StackPanel、Grid、Canvas、ScrollViewer、NavigationView、FocusWrapper。`Control` 统一提供 `width/height`、`min_width/min_height`、`max_width/max_height`、`margin` 与横纵 `horizontal_alignment/vertical_alignment`（start/center/end/stretch）；这些布局属性是 `Property`，修改只标失效，由父容器在下一泵统一 measure/arrange。Border 支持 padding；StackPanel 支持纵/横向与固定间距；Grid 支持 Auto、像素和带权重的 Star 轨道、行列间距与跨行跨列；两者不裁剪外溢的焦点环。只有 `Canvas.place(child, left, top)` 使用显式坐标。输入法状态机在 `src/firefly/core` 的字体/文本/Property 支持之上由 `src/firefly/input_method/` 提供；`src/firefly/themes/` 提供原始色原子、语义主题和注册切换。
 - **具体页面** `src/views/`：EspCalc 的 Splash、Home、Menu、InputMethod、MessageBox、Settings、Theme；Home、Menu、InputMethod、MessageBox、Settings、Theme 各自组合并管理自己的 StatusBar。Home 点击“设置”推入 `SettingsView`，设置页的主题行再推入 `ThemeView`。`ContentView` 只是通用 Firefly 控件，不持有或更新状态栏。页面继承 `ContentView`，入栈时由 `NavigationView.push` 自动绑定只读的 `navigator`（隐藏页保留绑定，pop/dispose 自动解除），页面及调用者不再手工传入 `Navigator`；绑定失败时随入栈一起回滚。子页面由当前页面自己创建并推入：`HomeView` 点击“主菜单”时构造 `MenuView` 并 `self.navigator.push(menu, initial_focus=menu.field)`，`MenuView` 同样推入编辑器或消息框；`EspCalcApp` 只注入 `input_service`/`settings` 并记录 `last_action`，不再负责页面跳转。
 - **板级驱动** `src/core/`：ST7789、SD、PCF8563、键盘扫描，以及词库读取与精确/前缀/模糊检索。`src/main.py` 负责硬件 bring-up、OTA 确认和字体安装；用户启动层 `src/startup.py` 的 `DeviceShell` 负责 Splash→Home 交接、默认 `EspCalcApp` 的创建、live `pump` 循环与释放。
-- **原生引擎** `src/firefly_native/`：C 布局/整帧/按脏矩形与 per-node clip 的 RGB565 栅格化、流式 TTF 栅格化及 MicroPython 绑定。旧 `ff_paint`/`ff_render` 全屏语义保留，主要路径使用 `render_nodes_clip`。
+- **原生引擎** `src/firefly_native/`：C 布局/整帧/按脏矩形与 per-node clip 的 RGB565 与 RGB666（高 6 位/通道，3 字节/像素）栅格化、流式 TTF 栅格化及 MicroPython 绑定。旧 `ff_paint`/`ff_render` 全屏语义保留；主要路径使用 `render_nodes_clip`，RGB666 走 `render_nodes_clip_rgb666`，默认像素格式仍是 RGB565，由 `src/main.py` 的 `DISPLAY_PIXEL_FORMAT` 选择。
 - **资源回退**：词库优先读取内部 Flash 的 `/resources/t9`，再回退 SD 卡；字形优先使用预生成字库，缺字时从已安装的 TTF 栅格化，TTF 可来自内部 Flash 或 SD 卡。
 
 `Property.bind(source)` 默认建立与参考 `amber/core` 一致的双向绑定；`Binding(source, target)` 保留原单向默认。`BindingMode` 还提供 `ONE_WAY_TO_SOURCE`，`convert` / `reverse_convert` 分别转换两个方向。写入只改 Property 并触发控件标脏，不直接绘制；重入改写排队收敛，`detach()` 幂等释放两端订阅。当前这是轻量绑定内核，不是完整 MVVM：暂无自动生命周期、路径绑定、验证或 DataContext，实际页面仍由事件回调更新 Property。
@@ -106,7 +106,7 @@ python tests/test_firefly_app_host.py -v
 python tests/test_firefly_native_clip_host.py -v
 ```
 
-全部 29 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
+全部 30 套纯主机回归（其中 `test_firefly_*` 使用真实 C 后端；实板专用脚本不在其中）：
 
 ```powershell
 $suites = @(
@@ -119,7 +119,7 @@ $suites = @(
   "test_keyboard_host", "test_keyboard_input_host", "test_flash_resource_defaults",
   "test_font_runtime", "test_prebaked_font", "test_t9_lexicon", "test_t9_fuzzy",
   "test_t9_input_host", "test_t9_async_host", "test_native_ttf", "test_rtc_decoder",
-  "test_settings_host", "test_settings_theme_host"
+  "test_settings_host", "test_settings_theme_host", "test_rgb666_host"
 )
 $failed = @()
 foreach ($suite in $suites) {

@@ -20,10 +20,13 @@ from firefly.core.font import (install_ttf_fonts, install_prebaked_fonts,
 from startup import DeviceShell, IdleKeyboard
 from settings import SettingsStore
 from firefly.platform.st7789 import DisplayST7789
+from firefly import themes as firefly_themes
 from firefly.platform.espcalc import EspCalcKeyboard
 
 LOG_PATH = '/splash_timing.log'
 LOOP_IDLE_MS = 5
+# Display pixel format. RGB666 is available for experiments; RGB565 is the default.
+DISPLAY_PIXEL_FORMAT = 'rgb565'
 
 
 def _now():
@@ -82,6 +85,7 @@ def run(live=True):
     """
     boot = _now()
     gc.collect()
+    firefly_themes.set_pixel_format(DISPLAY_PIXEL_FORMAT)
     print('ESPCALC_FIREFLY_BOOT 1')
     print('OTA_BOOT ' + _confirm_ota_boot())
     # The SD and LCD share SCK GPIO18 and MOSI GPIO6.  Give the card ownership
@@ -98,7 +102,7 @@ def run(live=True):
             print('SD_STORAGE_READY path=%s capacity_bytes=%d sector_bytes=%d free_bytes=%d' % (SD_PATH, info[0], info[1], sv[0] * sv[3]))
             from firefly_native import SharedSPI
             shared_bus = SharedSPI(baudrate=ST7789.SPI_HZ)
-            display = ST7789(bus=shared_bus)
+            display = ST7789(bus=shared_bus, pixel_format=DISPLAY_PIXEL_FORMAT)
             bus_name = 'shared'
         except Exception as exc:
             print('DISPLAY_SHARED_SPI_FAILED %s: %s' % (type(exc).__name__, exc))
@@ -117,8 +121,8 @@ def run(live=True):
     else:
         print('SD_STORAGE_UNAVAILABLE %s' % sd_error)
     if storage is None:
-        display = ST7789()
-    print('DISPLAY_READY landscape=%dx%d spi_hz=%d bus=%s' % (display.width, display.height, display.baudrate, bus_name))
+        display = ST7789(pixel_format=DISPLAY_PIXEL_FORMAT)
+    print('DISPLAY_READY landscape=%dx%d spi_hz=%d bus=%s pixel_format=%s' % (display.width, display.height, display.baudrate, bus_name, firefly_themes.pixel_format()))
     clock = None
     unavailable = None
     try:

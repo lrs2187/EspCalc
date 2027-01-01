@@ -3,7 +3,7 @@ from .core.control import (Control, flatten_controls, effective_clips,
                            effective_clip_for, intersect_rects)
 from .core.dirty import DirtyRegion
 from .core.property import Invalidation
-from .core.surface import RGB565Surface
+from .core.surface import RGB565Surface, RGB666Surface
 from .dispatcher import Dispatcher
 
 
@@ -30,8 +30,12 @@ class RetainedHost:
             raise TypeError("root must be a Control")
         if width <= 0 or height <= 0:
             raise ValueError("host dimensions must be positive")
+        from . import themes as _themes
         if surface is None:
-            surface = RGB565Surface(width, height)
+            if _themes.pixel_format() == "rgb666":
+                surface = RGB666Surface(width, height)
+            else:
+                surface = RGB565Surface(width, height)
         if surface.width != width or surface.height != height:
             raise ValueError("surface dimensions must match the host frame")
         if dispatcher is None:
@@ -59,7 +63,6 @@ class RetainedHost:
         if hasattr(renderer, 'invalidate'):
             renderer.invalidate(root)
         dispatcher.set_frame_handler(self._on_frame)
-        from . import themes as _themes
         _themes.watch_theme(self)
 
     def _theme_changed(self):

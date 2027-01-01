@@ -27,17 +27,25 @@
 #endif
 #endif
 
-#define VERSION "0.3.2-controls"
+#define VERSION "0.4.0-rgb666"
 
 static unsigned long render_calls = 0;
 static unsigned long layout_calls = 0;
 
-static uint8_t *surface_begin(mp_obj_t obj, mp_buffer_info_t *info, int w, int h) {
+static uint8_t *surface_begin_bytes(mp_obj_t obj, mp_buffer_info_t *info, int w, int h, size_t bytes_per_pixel) {
     if (w <= 0 || h <= 0) mp_raise_ValueError(MP_ERROR_TEXT("surface dimensions must be positive"));
-    size_t need = (size_t)w * (size_t)h * 2;
+    size_t need = (size_t)w * (size_t)h * bytes_per_pixel;
     mp_get_buffer_raise(obj, info, MP_BUFFER_WRITE);
-    if (info->len < need) mp_raise_ValueError(MP_ERROR_TEXT("buffer too small for RGB565 surface"));
+    if (info->len < need) mp_raise_ValueError(MP_ERROR_TEXT("buffer too small for pixel surface"));
     return (uint8_t *)info->buf;
+}
+
+static uint8_t *surface_begin(mp_obj_t obj, mp_buffer_info_t *info, int w, int h) {
+    return surface_begin_bytes(obj, info, w, h, 2);
+}
+
+static uint8_t *surface_begin_rgb666(mp_obj_t obj, mp_buffer_info_t *info, int w, int h) {
+    return surface_begin_bytes(obj, info, w, h, 3);
 }
 
 static mp_obj_t fn_version(void) {
@@ -523,6 +531,56 @@ static mp_obj_t fn_render_nodes_clip(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(render_nodes_clip_obj, 8, 8, fn_render_nodes_clip);
 
+/* render_nodes_clip_rgb666(scene, width, height, pixels, surface_width,
+ *                          surface_height, clip, node_clips)
+ * RGB666 twin of render_nodes_clip.  The scene colour tokens are 0xRRGGBB
+ * and pixels is a three-byte-per-pixel left-aligned 6-bit RGB surface. */
+static mp_obj_t fn_render_nodes_clip_rgb666(size_t n_args, const mp_obj_t *args) {
+    (void)n_args;
+    int32_t width = (int32_t)mp_obj_get_int(args[1]);
+    int32_t height = (int32_t)mp_obj_get_int(args[2]);
+    int32_t sw = (int32_t)mp_obj_get_int(args[4]);
+    int32_t sh = (int32_t)mp_obj_get_int(args[5]);
+    size_t cn;
+    mp_obj_t *clip_items;
+    mp_obj_get_array(args[6], &cn, &clip_items);
+    if (cn != 4) mp_raise_ValueError(MP_ERROR_TEXT("clip must be (x, y, width, height)"));
+    ff_box clip = {
+        (int32_t)mp_obj_get_int(clip_items[0]), (int32_t)mp_obj_get_int(clip_items[1]),
+        (int32_t)mp_obj_get_int(clip_items[2]), (int32_t)mp_obj_get_int(clip_items[3]),
+    };
+    mp_buffer_info_t bi;
+    uint8_t *buf = surface_begin_rgb666(args[3], &bi, sw, sh);
+    marshalled_scene m;
+    marshal_scene(args[0], &m);
+    ff_box *node_clips = NULL;
+    if (args[7] != mp_const_none) {
+        size_t count;
+        mp_obj_t *items;
+        mp_obj_get_array(args[7], &count, &items);
+        if (count != m.node_count)
+            mp_raise_ValueError(MP_ERROR_TEXT("node_clips length must match scene nodes"));
+        node_clips = m_new(ff_box, count);
+        for (size_t i = 0; i < count; i++) {
+            size_t rn;
+            mp_obj_t *rect;
+            mp_obj_get_array(items[i], &rn, &rect);
+            if (rn != 4) mp_raise_ValueError(MP_ERROR_TEXT("each node clip must be (x, y, width, height)"));
+            node_clips[i].x = (int32_t)mp_obj_get_int(rect[0]);
+            node_clips[i].y = (int32_t)mp_obj_get_int(rect[1]);
+            node_clips[i].width = (int32_t)mp_obj_get_int(rect[2]);
+            node_clips[i].height = (int32_t)mp_obj_get_int(rect[3]);
+        }
+    }
+    render_calls++;
+    int rc = ff666_render_nodes_clip(&m.scene, width, height, buf, sw, sh, &clip, node_clips);
+    if (node_clips != NULL) m_del(ff_box, node_clips, m.node_count);
+    release_scene(&m);
+    if (rc != 0) mp_raise_ValueError(MP_ERROR_TEXT("Firefly native RGB666 per-node clipped render failed"));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(render_nodes_clip_rgb666_obj, 8, 8, fn_render_nodes_clip_rgb666);
+
 /* layout(scene, width, height) -> tuple of (x, y, width, height), pre-order. */
 static mp_obj_t fn_layout(size_t n_args, const mp_obj_t *args) {
     int32_t width = (int32_t)mp_obj_get_int(args[1]);
@@ -845,6 +903,7 @@ static const mp_rom_map_elem_t module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_render), MP_ROM_PTR(&render_obj) },
     { MP_ROM_QSTR(MP_QSTR_render_clip), MP_ROM_PTR(&render_clip_obj) },
     { MP_ROM_QSTR(MP_QSTR_render_nodes_clip), MP_ROM_PTR(&render_nodes_clip_obj) },
+    { MP_ROM_QSTR(MP_QSTR_render_nodes_clip_rgb666), MP_ROM_PTR(&render_nodes_clip_rgb666_obj) },
     { MP_ROM_QSTR(MP_QSTR_layout), MP_ROM_PTR(&layout_obj) },
     { MP_ROM_QSTR(MP_QSTR_TTFFont), MP_ROM_PTR(&ttf_type) },
     { MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&clear_obj) },

@@ -107,7 +107,8 @@ def load_library():
         return LIBRARY
     output = _library_path()
     sources = [NATIVE_DIR / "firefly_engine.c", NATIVE_DIR / "firefly_engine.h",
-               NATIVE_DIR / "firefly_ttf.c", NATIVE_DIR / "firefly_ttf.h"]
+               NATIVE_DIR / "firefly_ttf.c", NATIVE_DIR / "firefly_ttf.h",
+               NATIVE_DIR / "firefly_engine_rgb666.c"]
     stale = (not output.exists() or Path(__file__).stat().st_mtime > output.stat().st_mtime or
              any(p.stat().st_mtime > output.stat().st_mtime for p in sources))
     if stale:
@@ -118,7 +119,9 @@ def load_library():
         command = [compiler, "-std=c11", "-O2", "-shared"]
         if sys.platform != "win32":
             command.append("-fPIC")
-        command += ["-o", str(output), str(sources[0]), str(sources[2]), "-lm"]
+        command += ["-o", str(output), str(NATIVE_DIR / "firefly_engine.c"),
+                    str(NATIVE_DIR / "firefly_engine_rgb666.c"),
+                    str(NATIVE_DIR / "firefly_ttf.c"), "-lm"]
         completed = subprocess.run(command, capture_output=True, text=True)
         if completed.returncode != 0:
             raise RuntimeError("native engine build failed:\n" + completed.stdout + completed.stderr)
@@ -131,6 +134,12 @@ def load_library():
     lib.ff_render_nodes_clip.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p,
                                          c_int32, c_int32, ctypes.POINTER(Box), ctypes.POINTER(Box)]
     lib.ff_render_nodes_clip.restype = ctypes.c_int
+    lib.ff666_render_nodes_clip.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p,
+                                            c_int32, c_int32, ctypes.POINTER(Box), ctypes.POINTER(Box)]
+    lib.ff666_render_nodes_clip.restype = ctypes.c_int
+    lib.ff666_render_clip.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, c_void_p,
+                                      c_int32, c_int32, ctypes.POINTER(Box)]
+    lib.ff666_render_clip.restype = ctypes.c_int
     lib.ff_layout.argtypes = [ctypes.POINTER(Scene), c_int32, c_int32, ctypes.POINTER(Box)]
     lib.ff_layout.restype = ctypes.c_int
     lib.ff_clear_rgb565.argtypes = [c_void_p, c_int32, c_int32, c_uint32]
@@ -253,12 +262,12 @@ def _marshal(scene):
     return struct, keep
 
 
-def _pixel_array(pixels, width, height):
+def _pixel_array(pixels, width, height, bytes_per_pixel=2):
     if width <= 0 or height <= 0:
         raise ValueError("surface dimensions must be positive")
-    need = width * height * 2
+    need = width * height * bytes_per_pixel
     if len(pixels) < need:
-        raise ValueError("buffer too small for RGB565 surface")
+        raise ValueError("buffer too small for pixel surface")
     array = (c_uint8 * need).from_buffer(pixels)
     return array, ctypes.cast(array, c_void_p)
 
@@ -379,7 +388,7 @@ class TTFFont:
 
 class HostNativeModule:
     """Desktop twin of the MicroPython firefly_native module (ctypes backed)."""
-    VERSION = "0.3.1-native-font"
+    VERSION = "0.4.0-rgb666"
 
     def __init__(self):
         self.lib = load_library()
@@ -431,6 +440,22 @@ class HostNativeModule:
                                            surface_width, surface_height, ctypes.byref(rect), clips)
         if rc != 0:
             raise ValueError("Firefly native per-node clipped render failed")
+        del struct, keep, array, rect, clips
+
+    def render_nodes_clip_rgb666(self, scene, width, height, pixels, surface_width, surface_height, clip, node_clips):
+        struct, keep = _marshal(scene)
+        array, pointer = _pixel_array(pixels, surface_width, surface_height, 3)
+        x, y, w, h = clip
+        rect = Box(int(x), int(y), int(w), int(h))
+        if node_clips is None:
+            clips = None
+        else:
+            clips = (Box * len(node_clips))(*[Box(int(r[0]), int(r[1]), int(r[2]), int(r[3])) for r in node_clips])
+        self.render_calls += 1
+        rc = self.lib.ff666_render_nodes_clip(ctypes.byref(struct), width, height, pointer,
+                                              surface_width, surface_height, ctypes.byref(rect), clips)
+        if rc != 0:
+            raise ValueError("Firefly native RGB666 per-node clipped render failed")
         del struct, keep, array, rect, clips
 
     def layout(self, scene, width, height):

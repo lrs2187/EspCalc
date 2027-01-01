@@ -191,15 +191,52 @@ int ff_layout(const ff_scene *scene, int32_t width, int32_t height, ff_box *boxe
 /* RGB565 primitives                                                         */
 /* ------------------------------------------------------------------------- */
 
-static inline void wr565(uint8_t *p, uint32_t color) {
+#ifdef FF_RGB666
+/* ST7789 18-bit/pixel stream: three bytes per pixel, six bits per channel
+ * left-aligned in bits 7:2. Colour arguments are 0xRRGGBB, matching the
+ * 24-bit theme tokens compiled by the Python side in RGB666 mode. */
+#define FF_PIXEL_BYTES 3
+static inline void wr_pixel(uint8_t *p, uint32_t color) {
+    p[0] = (uint8_t)((color >> 16) & 0xfc);
+    p[1] = (uint8_t)((color >> 8) & 0xfc);
+    p[2] = (uint8_t)(color & 0xfc);
+}
+
+static inline void blend_pixel(uint8_t *p, uint32_t fg, int alpha) {
+    if (alpha <= 0) return;
+    if (alpha >= 255) { wr_pixel(p, fg); return; }
+    int fr = (int)((fg >> 18) & 63);
+    int fg6 = (int)((fg >> 10) & 63);
+    int fb = (int)((fg >> 2) & 63);
+    int br = p[0] >> 2, bg6 = p[1] >> 2, bb = p[2] >> 2;
+    int inv = 255 - alpha;
+    int r = (fr * alpha + br * inv + 127) / 255;
+    int g = (fg6 * alpha + bg6 * inv + 127) / 255;
+    int b = (fb * alpha + bb * inv + 127) / 255;
+    p[0] = (uint8_t)(r << 2);
+    p[1] = (uint8_t)(g << 2);
+    p[2] = (uint8_t)(b << 2);
+}
+
+/* Baked images remain RGB565 big-endian; expand them to 8-bit sRGB for blending. */
+static inline uint32_t image_color(uint32_t rgb565) {
+    uint32_t r = ((rgb565 >> 11) & 31), g = ((rgb565 >> 5) & 63), b = (rgb565 & 31);
+    r = (r * 255 + 15) / 31;
+    g = (g * 255 + 31) / 63;
+    b = (b * 255 + 15) / 31;
+    return (r << 16) | (g << 8) | b;
+}
+#else
+#define FF_PIXEL_BYTES 2
+static inline void wr_pixel(uint8_t *p, uint32_t color) {
     p[0] = (uint8_t)(color >> 8);
     p[1] = (uint8_t)color;
 }
 
 /* Matches Surface._blend_pixel's per-channel source-over blend. */
-static inline void blend565(uint8_t *p, uint32_t fg, int alpha) {
+static inline void blend_pixel(uint8_t *p, uint32_t fg, int alpha) {
     if (alpha <= 0) return;
-    if (alpha >= 255) { wr565(p, fg); return; }
+    if (alpha >= 255) { wr_pixel(p, fg); return; }
     uint32_t bg = ((uint32_t)p[0] << 8) | p[1];
     int fr = (fg >> 11) & 31, fg6 = (fg >> 5) & 63, fb = fg & 31;
     int br = (bg >> 11) & 31, bg6 = (bg >> 5) & 63, bb = bg & 31;
@@ -207,11 +244,15 @@ static inline void blend565(uint8_t *p, uint32_t fg, int alpha) {
     int r = (fr * alpha + br * inv + 127) / 255;
     int g = (fg6 * alpha + bg6 * inv + 127) / 255;
     int b = (fb * alpha + bb * inv + 127) / 255;
-    wr565(p, (uint32_t)((r << 11) | (g << 5) | b));
+    wr_pixel(p, (uint32_t)((r << 11) | (g << 5) | b));
 }
 
+static inline uint32_t image_color(uint32_t rgb565) { return rgb565; }
+#endif
+
+
 void ff_clear_rgb565(uint8_t *pixels, int32_t w, int32_t h, uint32_t color) {
-    for (int32_t i = 0; i < w * h; i++) wr565(pixels + (size_t)i * 2, color);
+    for (int32_t i = 0; i < w * h; i++) wr_pixel(pixels + (size_t)i * FF_PIXEL_BYTES, color);
 }
 
 void ff_fill_rect_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_t y,
@@ -222,8 +263,8 @@ void ff_fill_rect_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_
     if (y + h > sh) h = sh - y;
     if (w <= 0 || h <= 0) return;
     for (int32_t row = 0; row < h; row++) {
-        uint8_t *dst = buf + ((size_t)(y + row) * (size_t)sw + (size_t)x) * 2;
-        for (int32_t col = 0; col < w; col++) wr565(dst + (size_t)col * 2, color);
+        uint8_t *dst = buf + ((size_t)(y + row) * (size_t)sw + (size_t)x) * FF_PIXEL_BYTES;
+        for (int32_t col = 0; col < w; col++) wr_pixel(dst + (size_t)col * FF_PIXEL_BYTES, color);
     }
 }
 
@@ -236,7 +277,7 @@ void ff_draw_mask_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_
     for (int32_t row = 0; row < mh; row++) {
         int32_t yy = y + row;
         if (yy < 0 || yy >= sh) continue;
-        uint8_t *row_dst = buf + (size_t)yy * (size_t)sw * 2;
+        uint8_t *row_dst = buf + (size_t)yy * (size_t)sw * FF_PIXEL_BYTES;
         const uint8_t *src = mask + (size_t)row * (size_t)mw;
         for (int32_t col = 0; col < mw; col++) {
             int p = src[col];
@@ -244,7 +285,7 @@ void ff_draw_mask_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_
                 int32_t xx = x + col;
                 if (xx >= 0 && xx < sw) {
                     if (opacity != 255) p = (p * opacity + 127) / 255;
-                    blend565(row_dst + (size_t)xx * 2, color, p);
+                    blend_pixel(row_dst + (size_t)xx * FF_PIXEL_BYTES, color, p);
                 }
             }
         }
@@ -279,7 +320,7 @@ void ff_fill_pill_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_
             double cov = coverage(px, py, cx, cy, half_w, half_h, radius);
             if (cov <= 0.0) continue;
             int alpha = cov >= 1.0 ? opacity : (int)(opacity * cov + 0.5);
-            blend565(buf + ((size_t)py * (size_t)sw + (size_t)px) * 2, color, alpha);
+            blend_pixel(buf + ((size_t)py * (size_t)sw + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -302,7 +343,7 @@ void ff_pill_ring_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, int32_
                        - coverage(px, py, cx, cy, iw, ih, inner_radius);
             if (cov <= 0.0) continue;
             int alpha = (int)(opacity * cov + 0.5);
-            blend565(buf + ((size_t)py * (size_t)sw + (size_t)px) * 2, color, alpha);
+            blend_pixel(buf + ((size_t)py * (size_t)sw + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -324,7 +365,7 @@ void ff_fill_round_rect_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, 
             double cov = coverage(px, py, cx, cy, half_w, half_h, radius);
             if (cov <= 0.0) continue;
             int alpha = cov >= 1.0 ? opacity : (int)(opacity * cov + 0.5);
-            blend565(buf + ((size_t)py * (size_t)sw + (size_t)px) * 2, color, alpha);
+            blend_pixel(buf + ((size_t)py * (size_t)sw + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -352,7 +393,7 @@ void ff_round_rect_ring_rgb565(uint8_t *buf, int32_t sw, int32_t sh, int32_t x, 
             if (iw > 0.0 && ih > 0.0) cov -= coverage(px, py, cx, cy, iw, ih, inner_radius);
             if (cov <= 0.0) continue;
             int alpha = (int)(opacity * cov + 0.5);
-            blend565(buf + ((size_t)py * (size_t)sw + (size_t)px) * 2, color, alpha);
+            blend_pixel(buf + ((size_t)py * (size_t)sw + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -373,8 +414,8 @@ static void fill_rect_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t w, int
     int32_t y1 = y + h > c->clip_y1 ? c->clip_y1 : y + h;
     if (x0 >= x1 || y0 >= y1) return;
     for (int32_t py = y0; py < y1; py++) {
-        uint8_t *dst = c->pixels + ((size_t)py * (size_t)c->width + (size_t)x0) * 2;
-        for (int32_t px = x0; px < x1; px++) wr565(dst + (size_t)(px - x0) * 2, color);
+        uint8_t *dst = c->pixels + ((size_t)py * (size_t)c->width + (size_t)x0) * FF_PIXEL_BYTES;
+        for (int32_t px = x0; px < x1; px++) wr_pixel(dst + (size_t)(px - x0) * FF_PIXEL_BYTES, color);
     }
 }
 
@@ -386,7 +427,7 @@ static void draw_mask_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t mw, in
     for (int32_t row = 0; row < mh; row++) {
         int32_t yy = y + row;
         if (yy < c->clip_y0 || yy >= c->clip_y1) continue;
-        uint8_t *row_dst = c->pixels + (size_t)yy * (size_t)c->width * 2;
+        uint8_t *row_dst = c->pixels + (size_t)yy * (size_t)c->width * FF_PIXEL_BYTES;
         const uint8_t *src = mask + (size_t)row * (size_t)mw;
         for (int32_t col = 0; col < mw; col++) {
             int p = src[col];
@@ -394,7 +435,7 @@ static void draw_mask_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t mw, in
                 int32_t xx = x + col;
                 if (xx >= c->clip_x0 && xx < c->clip_x1) {
                     if (opacity != 255) p = (p * opacity + 127) / 255;
-                    blend565(row_dst + (size_t)xx * 2, color, p);
+                    blend_pixel(row_dst + (size_t)xx * FF_PIXEL_BYTES, color, p);
                 }
             }
         }
@@ -417,7 +458,7 @@ static void fill_pill_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t w, int
             double cov = coverage(px, py, cx, cy, half_w, half_h, radius);
             if (cov <= 0.0) continue;
             int alpha = cov >= 1.0 ? opacity : (int)(opacity * cov + 0.5);
-            blend565(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * 2, color, alpha);
+            blend_pixel(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -442,7 +483,7 @@ static void pill_ring_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t w, int
                        - coverage(px, py, cx, cy, iw, ih, inner_radius);
             if (cov <= 0.0) continue;
             int alpha = (int)(opacity * cov + 0.5);
-            blend565(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * 2, color, alpha);
+            blend_pixel(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -464,7 +505,7 @@ static void fill_round_rect_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t 
             double cov = coverage(px, py, cx, cy, half_w, half_h, radius);
             if (cov <= 0.0) continue;
             int alpha = cov >= 1.0 ? opacity : (int)(opacity * cov + 0.5);
-            blend565(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * 2, color, alpha);
+            blend_pixel(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -493,7 +534,7 @@ static void round_rect_ring_clipped(ff_canvas *c, int32_t x, int32_t y, int32_t 
             if (iw > 0.0 && ih > 0.0) cov -= coverage(px, py, cx, cy, iw, ih, inner_radius);
             if (cov <= 0.0) continue;
             int alpha = (int)(opacity * cov + 0.5);
-            blend565(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * 2, color, alpha);
+            blend_pixel(c->pixels + ((size_t)py * (size_t)c->width + (size_t)px) * FF_PIXEL_BYTES, color, alpha);
         }
     }
 }
@@ -575,7 +616,7 @@ static void draw_image_at(ff_canvas *c, const ff_image *img, int32_t x, int32_t 
                 int a = img->alpha[i];
                 if (a) {
                     uint32_t color = ((uint32_t)img->rgb[i * 2] << 8) | img->rgb[i * 2 + 1];
-                    blend565(c->pixels + ((size_t)dy * (size_t)c->width + (size_t)dx) * 2, color, a);
+                    blend_pixel(c->pixels + ((size_t)dy * (size_t)c->width + (size_t)dx) * FF_PIXEL_BYTES, image_color(color), a);
                 }
             }
         }
@@ -597,7 +638,7 @@ static void draw_image_at(ff_canvas *c, const ff_image *img, int32_t x, int32_t 
             int a = img->alpha[i];
             if (a) {
                 uint32_t color = ((uint32_t)img->rgb[i * 2] << 8) | img->rgb[i * 2 + 1];
-                blend565(c->pixels + ((size_t)dy * (size_t)c->width + (size_t)dx) * 2, color, a);
+                blend_pixel(c->pixels + ((size_t)dy * (size_t)c->width + (size_t)dx) * FF_PIXEL_BYTES, image_color(color), a);
             }
         }
     }

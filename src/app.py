@@ -20,19 +20,22 @@ class EspCalcApp(Application):
 
     def __init__(self, keyboard, display, renderer=None, clock=None,
                  time_text=CLOCK_FALLBACK, colon_visible=True, time_reader=None,
-                 settings=None):
+                 settings=None, backlight=None):
         if keyboard is None:
             raise ValueError("keyboard must not be None")
         if display is None:
             raise ValueError("display must not be None")
         if time_reader is not None and not callable(time_reader):
             raise TypeError("time_reader must be callable or None")
+        if backlight is not None and not callable(backlight):
+            raise TypeError("backlight must be callable or None")
         Application.__init__(self, clock=clock)
         self.keyboard = keyboard
         self.display = display
         self.renderer = renderer
         self.time_reader = time_reader
         self.settings = settings
+        self.backlight = backlight
         self._time_text = time_text
         self._time_colon = colon_visible
         self.input_service = None
@@ -60,6 +63,8 @@ class EspCalcApp(Application):
         if self.settings is not None:
             from settings import apply_saved_theme
             apply_saved_theme(self.settings)
+        # DeviceShell.show_splash already applied the saved brightness before
+        # revealing the Splash; the app only forwards the callback to pages.
         manager = FocusManager()
         root = FocusWrapper(manager)
         navigation = NavigationView(manager)
@@ -84,7 +89,8 @@ class EspCalcApp(Application):
                           on_action=self._handle_home_action,
                           input_service=self.input_service,
                           settings=self.settings,
-                          time_reader=self.time_reader)
+                          time_reader=self.time_reader,
+                          backlight=self.backlight)
         # Build first, then push, so focus is applied to the mounted controls.
         self.home = home
         navigation.push(home)

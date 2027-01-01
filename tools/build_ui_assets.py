@@ -47,7 +47,7 @@ OUT = SRC / 'firefly' / 'core' / 'assets.py'
 ASCII = ''.join(chr(i) for i in range(32, 127))
 # Chinese covers current UI labels and the interactive desktop hints.  This is
 # deliberately a small glyph cache, not an attempt to bake all 33k codepoints.
-HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹题浅深色由于屏幕准原因不保证显示理想关于版固件本前端'
+HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹题浅深色由于屏幕准原因不保证显示理想关于版固件本前端背光等级按调整'
 # Characters from the Figma InputMethod / MessageBox / Menu screens.
 HAN_SAMPLE = '龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹测试消息取消’'
 # Generic MessageBox copy for discard and save-and-exit confirmations
@@ -56,14 +56,14 @@ HAN_SAMPLE = '龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹
 # regular20 header): keep the copy in one place so all three sizes bake it.
 DIALOG_CHARS = '是否放弃修改继续编辑当前尚未确定，返回将丢失这些。？保存并退出清空文本全部内容取消输©：'
 FONTS = [
-    ('regular14', 14, 20, 1, ASCII + HAN14 + DIALOG_CHARS + '·×'),
+    ('regular14', 14, 20, 1, ASCII + HAN14 + DIALOG_CHARS + '·×←→'),
     # 2026-12-20 Figma: body/welcome/button labels now use EspCalc Sans 16.
-    ('regular16', 16, 23, 0, ASCII + HAN14 + HAN_SAMPLE + DIALOG_CHARS + '·×'),
+    ('regular16', 16, 23, 0, ASCII + HAN14 + HAN_SAMPLE + DIALOG_CHARS + '·×←→'),
     # MessageBox Header uses Regular 20 on a 29 px line.
     ('regular20', 20, 29, 0, ASCII + DIALOG_CHARS + '·×'),
     # Only bake 24/32 px glyphs actually used by the two product screens.
     ('regular24', 24, 33, 2, ''.join(sorted(set('启动中...')))),
-    ('regular32', 32, 42, 2, ''.join(sorted(set('ESP32-S3 Calc')))),
+    ('regular32', 32, 42, 2, ''.join(sorted(set('ESP32-S3 Calc0123456789')))),
 ]
 # Figma InputMethod status slot: 中 / 英 are EspCalc Sans Bold 14.  Only the
 # two baked glyphs are needed; this does not switch the UI's body text weight.
@@ -120,6 +120,7 @@ UI_ICONS = {
     'apps': 0xE06F,        # quick apps
     'settings': 0xEF27,    # gear, also the default TextField icon
     'theme': 0xE5CB,       # Settings row leading icon (half-filled circle)
+    'backlight': 0xEA84,   # Backlight row leading icon (Fluent brightness)
     'info': 0xE9E4,        # About row leading icon (information circle)
     'cancel': 0xE671,      # MessageBox right icon (cross)
     'check': 0xE424,       # MessageBox right icon (tick)

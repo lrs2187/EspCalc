@@ -37,16 +37,20 @@ def _button_action(view, action_name):
 class HomeView(ContentView):
     """Retained Home tree; it pushes its own child pages via the navigator."""
     __slots__ = ("status", "action_handler", "layout", "body", "buttons",
-                 "_input_service", "_settings", "_time_reader")
+                 "_input_service", "_settings", "_time_reader", "_backlight")
 
     def __init__(self, time_text, colon_visible=True, on_action=None,
-                 input_service=None, settings=None, time_reader=None):
+                 input_service=None, settings=None, time_reader=None,
+                 backlight=None):
         from firefly import themes as _theme
         if on_action is not None and not callable(on_action):
             raise TypeError("on_action must be callable or None")
         self._input_service = input_service
         self._settings = settings
         self._time_reader = time_reader
+        if backlight is not None and not callable(backlight):
+            raise TypeError("backlight must be callable or None")
+        self._backlight = backlight
         ContentView.__init__(self, '主页')
         self.layout = self.add(StackPanel(spacing=8))
         self.status = self.layout.add(StatusBar(
@@ -139,7 +143,7 @@ class HomeView(ContentView):
             parent_page_name=self.title,
             time_text=self.status.time_text,
             colon_visible=self.status.colon_visible,
-            settings=self._settings)
+            settings=self._settings, backlight=self._backlight)
         try:
             navigator.push(view, initial_focus=view.theme_button)
         except BaseException:
@@ -159,10 +163,12 @@ class HomeView(ContentView):
         self._input_service = None
         self._settings = None
         self._time_reader = None
+        self._backlight = None
 
 
 def build_home(time_text, colon_visible=True, on_action=None,
-               input_service=None, settings=None, time_reader=None):
+               input_service=None, settings=None, time_reader=None,
+               backlight=None):
     return HomeView(time_text, colon_visible=colon_visible, on_action=on_action,
                     input_service=input_service, settings=settings,
-                    time_reader=time_reader)
+                    time_reader=time_reader, backlight=backlight)

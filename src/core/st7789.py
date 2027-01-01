@@ -11,6 +11,9 @@ RESET IO7, backlight enable IO8 (active high through AO3400A).
 import time
 import machine
 
+from backlight import (BACKLIGHT_DUTY, BACKLIGHT_DUTY_MAX, BACKLIGHT_PWM_HZ,
+                       backlight_duty)
+
 
 class ST7789:
     WIDTH = 320
@@ -30,6 +33,18 @@ class ST7789:
         self.pixel_format = pixel_format
         # Keep the backlight off until a frame is in GRAM: no white flash.
         self.bl = machine.Pin(8, machine.Pin.OUT, value=0)
+        # Drive the same pin with hardware PWM when the port provides it;
+        # keep a plain on/off pin as the fallback for minimal boards and
+        # host fakes.  The panel stays dark until a frame is in GRAM.
+        self._bl_pwm = None
+        pwm_class = getattr(machine, 'PWM', None)
+        if callable(pwm_class):
+            try:
+                pwm = pwm_class(self.bl)
+                pwm.freq(BACKLIGHT_PWM_HZ)
+                self._bl_pwm = pwm
+            except Exception:
+                self._bl_pwm = None
         self.cs = machine.Pin(16, machine.Pin.OUT, value=1)
         self.dc = machine.Pin(17, machine.Pin.OUT, value=1)
         self.rst = machine.Pin(7, machine.Pin.OUT, value=1)
@@ -40,6 +55,8 @@ class ST7789:
             sck=machine.Pin(18), mosi=machine.Pin(6),
             firstbit=machine.SPI.MSB)
         self.backlight_on = False
+        self.backlight_level = 0
+        self._write_backlight_duty(0)
         self._init_panel()
 
     @staticmethod
@@ -87,9 +104,32 @@ class ST7789:
         self._command(0x29)                    # DISPON
         time.sleep_ms(50)
 
+    def _write_backlight_duty(self, duty):
+        pwm = self._bl_pwm
+        if pwm is None:
+            self.bl.value(1 if duty else 0)
+            return
+        duty_u16 = getattr(pwm, 'duty_u16', None)
+        if callable(duty_u16):
+            duty_u16(duty)
+        else:
+            # Older ports only expose the 10-bit duty() API.
+            pwm.duty(min(1023, (duty + 32) >> 6))
+
     def set_backlight(self, on=True):
-        self.backlight_on = bool(on)
-        self.bl.value(1 if on else 0)
+        """Set brightness by level 1..16 (also accepts legacy True/False)."""
+        duty = backlight_duty(on)
+        self.backlight_on = duty > 0
+        if duty == 0:
+            self.backlight_level = 0
+        elif duty == BACKLIGHT_DUTY_MAX:
+            self.backlight_level = len(BACKLIGHT_DUTY)
+        else:
+            try:
+                self.backlight_level = BACKLIGHT_DUTY.index(duty) + 1
+            except ValueError:
+                self.backlight_level = 0
+        self._write_backlight_duty(duty)
 
     def show(self, surface):
         """Copy a full pixel Surface to GRAM.  The old frame stays visible

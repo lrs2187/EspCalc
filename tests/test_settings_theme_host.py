@@ -184,6 +184,18 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(tuple(view.bounds), (0, 0, 320, 240))
         self.assertEqual(tuple(view.status.bounds), (0, 0, 320, 24))
         self.assertEqual(tuple(button.bounds), (8, 32, 304, 28))
+        backlight = view.backlight_button
+        self.assertEqual(backlight.label.value, '背光')
+        self.assertEqual(backlight.style, 'default')
+        self.assertEqual(backlight.icon, 'both_label')
+        self.assertEqual(backlight.glyph, 'backlight')
+        self.assertEqual(backlight.trailing_label.value, '16')
+        self.assertEqual(backlight.trailing_glyph, 'arrow_right')
+        self.assertEqual(backlight.state.value, 'rest')
+        self.assertEqual(tuple(backlight.bounds), (8, 68, 304, 28))
+        separator = view.separator
+        self.assertEqual(tuple(separator.bounds), (8, 104, 304, 1))
+        self.assertEqual(separator.background.value, themes.color('outline'))
         about = view.about_button
         self.assertEqual(about.label.value, '关于')
         self.assertEqual(about.style, 'default')
@@ -192,7 +204,7 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(about.trailing_label.value, '0.4.0')
         self.assertEqual(about.trailing_glyph, 'arrow_right')
         self.assertEqual(about.state.value, 'rest')
-        self.assertEqual(tuple(about.bounds), (8, 68, 304, 28))
+        self.assertEqual(tuple(about.bounds), (8, 112, 304, 28))
 
     def test_theme_view_structure_matches_figma(self):
         view = ThemeView(time_text='19:42')
@@ -705,9 +717,12 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIsInstance(settings_view, SettingsHomeView)
         self.assertIs(app.focus_manager.focused, settings_view.theme_button)
         self.press(KeyKind.DOWN, 1005)
+        self.assertIs(app.focus_manager.focused, settings_view.backlight_button)
+        self.assertEqual(settings_view.backlight_button.state.value, 'focused')
+        self.press(KeyKind.DOWN, 1006)
         self.assertIs(app.focus_manager.focused, settings_view.about_button)
         self.assertEqual(settings_view.about_button.state.value, 'focused')
-        self.press(KeyKind.OK, 1006)
+        self.press(KeyKind.OK, 1007)
         about = app.navigation.current
         self.assertIsInstance(about, AboutView)
         self.assertEqual(app.navigation.depth, 3)
@@ -719,14 +734,14 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertEqual(self.display.calls[-1][0], 'show')
         self.assertEqual(self.display.calls[-1][5], reference_about_frame())
         self.assertEqual(self.frame(), reference_about_frame())
-        self.press(KeyKind.BACK, 1007)
+        self.press(KeyKind.BACK, 1008)
         self.assertIs(app.navigation.current, settings_view)
         self.assertEqual(app.navigation.depth, 2)
         self.assertTrue(about._disposed)
         self.assertIs(app.focus_manager.focused, settings_view.about_button)
         self.assertEqual(self.display.calls[-1][5],
                          reference_settings_about_frame())
-        self.press(KeyKind.BACK, 1008)
+        self.press(KeyKind.BACK, 1009)
         self.assertIs(app.navigation.current, app.home)
         self.assertEqual(app.navigation.depth, 1)
         self.assertIs(app.focus_manager.focused, app.home.buttons[3])

@@ -115,7 +115,11 @@ class DeviceShell:
         if self._splash_host.present_count != 1 or not self._splash_host.last_full:
             raise RuntimeError("splash did not present one full frame")
         if self.backlight is not None:
-            self.backlight(True)
+            if self.settings is not None:
+                from backlight import read_backlight_level
+                self.backlight(read_backlight_level(self.settings))
+            else:
+                self.backlight(True)
         self._visible_start = self.now_ms()
         self.timings["splash_render_ms"] = _diff_ms(self._visible_start, started)
         return processed
@@ -157,7 +161,7 @@ class DeviceShell:
                          clock=self.clock, time_text=self.initial_time,
                          colon_visible=self.initial_colon,
                          time_reader=self.time_reader,
-                         settings=self.settings)
+                         settings=self.settings, backlight=self.backlight)
         try:
             app.start()
         except BaseException:

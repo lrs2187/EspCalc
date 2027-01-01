@@ -22,10 +22,11 @@ SETTINGS_VERSION = 1
 MENU_FIELD_KEY = "menu_field_value"
 THEME_KEY = "theme"
 THEME_DEFAULT = "light"
-THEME_ORDER = ("light", "dark", "blue-lt", "blue-dt")
+THEME_ORDER = ("light", "dark", "dark-hc", "blue-lt", "blue-dt")
 THEME_LABELS = {
     "light": "Light",
     "dark": "Dark",
+    "dark-hc": "Dark High Contrast",
     "blue-lt": "Blue LT",
     "blue-dt": "Blue DT",
 }

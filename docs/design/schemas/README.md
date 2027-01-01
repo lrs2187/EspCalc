@@ -1,6 +1,6 @@
 # Figma M3 色彩 Schema 快照
 
-这里归档从 Figma **Material 3 Design Kit (Community)** 的 `M3` 变量集合读出的完整色彩 schema。四份值同时已内嵌进 [`src/firefly/themes`](../../../src/firefly/themes/__init__.py) 的四套运行时主题；这些 JSON 是可读来源与逐项核对夹具，Python 运行时不读取、也不依赖它们。
+这里归档从 Figma **Material 3 Design Kit (Community)** 的 `M3` 变量集合读出的完整色彩 schema。五份值同时已内嵌进 [`src/firefly/themes`](../../../src/firefly/themes/__init__.py) 的五套运行时主题；这些 JSON 是可读来源与逐项核对夹具，Python 运行时不读取、也不依赖它们。
 
 ## 文件
 
@@ -8,10 +8,11 @@
 | --- | --- | --- | ---: | --- | --- |
 | [`light.json`](material3/light.json) | Light | `true` | 49 | `section-background` #F5F5F5 | [`LightTheme`](../../../src/firefly/themes/light.py) (`light`) |
 | [`dark.json`](material3/dark.json) | Dark | `false` | 49 | `section-background` #000000 | [`DarkTheme`](../../../src/firefly/themes/dark.py) (`dark`) |
+| [`dark-hc.json`](material3/dark-hc.json) | Dark High Contrast | `false` | 49 | `section-background` #000000 | [`DarkHCTheme`](../../../src/firefly/themes/dark_hc.py) (`dark-hc`) |
 | [`blue-lt.json`](material3/blue-lt.json) | Blue LT | `false` | 49 | `section-background` #F5F5F5 | [`BlueLTTheme`](../../../src/firefly/themes/blue_lt.py) (`blue-lt`) |
 | [`blue-dt.json`](material3/blue-dt.json) | Blue DT | `false` | 49 | `section-background` #000000 | [`BlueDTTheme`](../../../src/firefly/themes/blue_dt.py) (`blue-dt`) |
 
-四份快照来自同一文件、集合和读取时刻（UTC `2026-12-27T13:11:09.593Z`，北京时间 21:11:09）；Light 是 `M3` 集合的默认 mode。每份文件独立、自包含，不引用其他文件或 Figma 的内部识别码。
+五份快照来自同一文件、集合和读取时刻（UTC `2026-12-27T13:11:09.593Z`，北京时间 21:11:09）；Light 是 `M3` 集合的默认 mode。每份文件独立、自包含，不引用其他文件或 Figma 的内部识别码。
 
 ## JSON 结构
 
@@ -49,11 +50,11 @@
 
 ## 与运行时主题的关系
 
-[`src/firefly/themes`](../../../src/firefly/themes/__init__.py) 中的四个模块各自把上表对应 JSON 的内容直接写入主题类：`DEFAULT_SCHEME` 是完整有序的 49 个角色 → 大写 `#RRGGBB`，`ADD_ONS` 保存独立的 `section-background`，`SCHEMA_VERSION`、`FIGMA_FILE`、`FIGMA_COLLECTION`、`FIGMA_MODE`、`IS_DEFAULT_MODE`、`CAPTURED_AT` 保留来源信息。`ThemeBase` 在导入构造时把这些 hex 色解析为 8-bit sRGB 和 RGB565；`THEMES` 注册 `light`、`dark`、`blue-lt`、`blue-dt`，默认活动主题仍是 `light`。C ABI 与控件当前读取的 11 个 canonical 角色不变；Blue LT/Blue DT 已可作为完整主题切换，但没有专属渲染黄金或持久化/主题选择界面。
+[`src/firefly/themes`](../../../src/firefly/themes/__init__.py) 中的五个模块各自把上表对应 JSON 的内容直接写入主题类：`DEFAULT_SCHEME` 是完整有序的 49 个角色 → 大写 `#RRGGBB`，`ADD_ONS` 保存独立的 `section-background`，`SCHEMA_VERSION`、`FIGMA_FILE`、`FIGMA_COLLECTION`、`FIGMA_MODE`、`IS_DEFAULT_MODE`、`CAPTURED_AT` 保留来源信息。`ThemeBase` 在导入构造时把这些 hex 色解析为 8-bit sRGB 和 RGB565；`THEMES` 注册 `light`、`dark`、`dark-hc`、`blue-lt`、`blue-dt`，默认活动主题仍是 `light`。主题选择页按 Light、Dark、Dark High Contrast、Blue LT、Blue DT 的顺序展示，五套主题均可切换并持久化，重启后恢复；`Dark High Contrast` 紧排在 `Dark` 下方。C ABI 与控件当前读取的 11 个 canonical 角色不变。
 
-测试 [test_theme_schema_host.py](../../../tests/test_theme_schema_host.py) 逐项核对四份 JSON 的结构、角色顺序、关键锚点、完整色值摘要，以及每个内置主题的 `DEFAULT_SCHEME`、元数据、add-ons、解析出的 sRGB/RGB565 与归档完全一致；[test_theme_host.py](../../../tests/test_theme_host.py) 覆盖 hex 校验、旧命名原子被拒绝、坏定义、注册表与 Light/Dark 实际渲染。
+测试 [test_theme_schema_host.py](../../../tests/test_theme_schema_host.py) 逐项核对五份 JSON 的结构、角色顺序、关键锚点、完整色值摘要，以及每个内置主题的 `DEFAULT_SCHEME`、元数据、add-ons、解析出的 sRGB/RGB565 与归档完全一致；[test_theme_host.py](../../../tests/test_theme_host.py) 覆盖 hex 校验、旧命名原子被拒绝、坏定义、注册表与各主题实际渲染，包括 Dark High Contrast 的 Figma 取色及其与 Dark 的差异。
 
-这份快照与主题类不会自动跟随 Figma 更新；如需更新，先从 Figma 变量重新读取四套值，再同步更新 JSON 与对应主题类的数据、元数据和测试摘要。日常可单独运行：
+这份快照与主题类不会自动跟随 Figma 更新；如需更新，先从 Figma 变量重新读取五套值，再同步更新 JSON 与对应主题类的数据、元数据和测试摘要。日常可单独运行：
 
 ```powershell
 .venv\Scripts\python.exe tests\test_theme_schema_host.py

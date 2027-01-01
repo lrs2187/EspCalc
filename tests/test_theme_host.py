@@ -14,7 +14,9 @@ import native_host  # noqa: E402
 from firefly import themes as theme  # noqa: E402
 from firefly.themes import (LIGHT_SCHEME, DARK_SCHEME, LIGHT_THEME,  # noqa: E402
     DARK_THEME, BLUE_LT_SCHEME, BLUE_DT_SCHEME, BLUE_LT_THEME, BLUE_DT_THEME,
-    ThemeBase, LightTheme, DarkTheme, BlueLTTheme, BlueDTTheme, THEMES, get_theme,
+    DARK_HC_SCHEME, DARK_HC_THEME,
+    ThemeBase, LightTheme, DarkTheme, DarkHCTheme, BlueLTTheme, BlueDTTheme,
+    THEMES, get_theme,
     register_theme, set_theme, rgb565)
 from views.common.status_bar import StatusBar  # noqa: E402
 from views.home import build_home  # noqa: E402
@@ -27,6 +29,7 @@ from firefly.native.scene import compile_controls  # noqa: E402
 BUILTIN_THEMES = (
     ('light', LightTheme, LIGHT_THEME, LIGHT_SCHEME),
     ('dark', DarkTheme, DARK_THEME, DARK_SCHEME),
+    ('dark-hc', DarkHCTheme, DARK_HC_THEME, DARK_HC_SCHEME),
     ('blue-lt', BlueLTTheme, BLUE_LT_THEME, BLUE_LT_SCHEME),
     ('blue-dt', BlueDTTheme, BLUE_DT_THEME, BLUE_DT_SCHEME),
 )
@@ -105,6 +108,7 @@ class ThemeDefinitionTests(unittest.TestCase):
         self.assertEqual(set(LIGHT_SCHEME), set(DARK_SCHEME))
         self.assertEqual(set(LIGHT_SCHEME), set(BLUE_LT_SCHEME))
         self.assertEqual(set(LIGHT_SCHEME), set(BLUE_DT_SCHEME))
+        self.assertEqual(set(LIGHT_SCHEME), set(DARK_HC_SCHEME))
         for legacy in LEGACY_ROLE_KEYS:
             for name, unused_cls, obj, scheme in BUILTIN_THEMES:
                 self.assertNotIn(legacy, scheme, name + ':' + legacy)
@@ -138,7 +142,8 @@ class ThemeDefinitionTests(unittest.TestCase):
             self.assertEqual(DARK_THEME.color(role), rgb565(*rgb), role)
 
     def test_blue_themes_are_registered_without_changing_the_light_default(self):
-        self.assertEqual(set(THEMES), {'light', 'dark', 'blue-lt', 'blue-dt'})
+        self.assertEqual(set(THEMES), {
+            'light', 'dark', 'dark-hc', 'blue-lt', 'blue-dt'})
         for name, cls, obj, scheme in BUILTIN_THEMES[2:]:
             self.assertIsInstance(obj, ThemeBase)
             self.assertIsInstance(obj, cls)
@@ -154,6 +159,36 @@ class ThemeDefinitionTests(unittest.TestCase):
         self.assertIs(get_theme(), LIGHT_THEME)
         self.assertIsNot(BLUE_LT_THEME, BLUE_DT_THEME)
         self.assertNotEqual(BLUE_LT_THEME.scheme, BLUE_DT_THEME.scheme)
+        self.assertNotEqual(DARK_HC_THEME.scheme, DARK_THEME.scheme)
+
+    def test_dark_high_contrast_is_registered_with_figma_values(self):
+        self.assertIsInstance(DARK_HC_THEME, ThemeBase)
+        self.assertIsInstance(DARK_HC_THEME, DarkHCTheme)
+        self.assertNotIsInstance(DARK_HC_THEME, DarkTheme)
+        self.assertEqual(DARK_HC_THEME.name, 'dark-hc')
+        self.assertEqual(DarkHCTheme.FIGMA_MODE, 'Dark High Contrast')
+        self.assertFalse(DarkHCTheme.IS_DEFAULT_MODE)
+        self.assertEqual(DarkHCTheme.ADD_ONS,
+                         {'section-background': '#000000'})
+        self.assertIs(THEMES['dark-hc'], DARK_HC_THEME)
+        self.assertIs(get_theme('dark-hc'), DARK_HC_THEME)
+        self.assertIs(DarkHCTheme.DEFAULT_SCHEME, DARK_HC_SCHEME)
+        self.assertEqual(len(DARK_HC_SCHEME), 49)
+        self.assertTrue(set(EXPECTED_DARK_RGB).issubset(DARK_HC_SCHEME))
+        for role, rgb in {
+                'primary': (255, 249, 255), 'on-primary': (0, 0, 0),
+                'primary-container': (211, 193, 255),
+                'background': (20, 18, 24), 'on-background': (230, 224, 233),
+                'surface': (20, 18, 24), 'on-surface': (255, 255, 255),
+                'surface-variant': (73, 69, 78),
+                'outline': (206, 200, 212),
+                'surface-container-highest': (54, 52, 58)}.items():
+            self.assertEqual(DARK_HC_THEME.rgb(role), rgb, role)
+            self.assertEqual(DARK_HC_THEME.color(role), rgb565(*rgb), role)
+        self.assertNotEqual(DARK_HC_THEME.rgb('on-surface'),
+                            DARK_THEME.rgb('on-surface'))
+        self.assertNotEqual(DARK_HC_THEME.rgb('outline'),
+                            DARK_THEME.rgb('outline'))
 
     def test_all_builtin_themes_can_be_activated_with_their_full_schemes(self):
         previous = get_theme().name
@@ -196,6 +231,26 @@ class ThemeDefinitionTests(unittest.TestCase):
         self.assertIs(get_theme(), LIGHT_THEME)
         self.assertEqual(hashlib.sha256(render(build_home('19:42'))).hexdigest(), light_home)
         self.assertEqual(hashlib.sha256(render(build_splash())).hexdigest(), light_splash)
+
+    def test_dark_high_contrast_renders_and_restores_previous_theme(self):
+        previous = get_theme().name
+        self.addCleanup(set_theme, previous)
+        set_theme('dark-hc')
+        home = build_home('19:42')
+        self.assertEqual(home.background.value,
+                         DARK_HC_THEME.color('background'))
+        self.assertEqual(home.status.background.value,
+                         DARK_HC_THEME.color('surface-variant'))
+        self.assertEqual(home.status.clock.color.value,
+                         DARK_HC_THEME.color('on-surface-variant'))
+        self.assertEqual(home.body.children[0].color.value,
+                         DARK_HC_THEME.color('on-background'))
+        hc_frame = render(home)
+        set_theme('dark')
+        dark_frame = render(build_home('19:42'))
+        self.assertNotEqual(hc_frame, dark_frame)
+        set_theme('light')
+        self.assertIs(get_theme(), LIGHT_THEME)
 
     def test_blend_composites_runtime_roles_without_storing_a_colour(self):
         blend = lambda channel, backdrop, alpha: (channel * alpha + backdrop * (255 - alpha) + 127) // 255

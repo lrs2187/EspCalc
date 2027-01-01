@@ -125,9 +125,9 @@ class ThemeSelectionTests(unittest.TestCase):
 
     def test_normalize_and_read_theme_helpers(self):
         self.assertEqual(THEME_DEFAULT, 'light')
-        self.assertEqual(THEME_ORDER, ('light', 'dark', 'blue-lt', 'blue-dt'))
+        self.assertEqual(THEME_ORDER, ('light', 'dark', 'dark-hc', 'blue-lt', 'blue-dt'))
         self.assertEqual(THEME_LABELS, {
-            'light': 'Light', 'dark': 'Dark',
+            'light': 'Light', 'dark': 'Dark', 'dark-hc': 'Dark High Contrast',
             'blue-lt': 'Blue LT', 'blue-dt': 'Blue DT'})
         for name in THEME_ORDER:
             self.assertEqual(normalize_theme(name), name)
@@ -218,9 +218,9 @@ class ThemeSelectionTests(unittest.TestCase):
                          '由于屏幕色准原因，不保证显示理想')
         self.assertEqual(view.note.font, 'regular14')
         self.assertEqual([b.label.value for b in view.buttons],
-                         ['Light', 'Dark', 'Blue LT', 'Blue DT'])
+                         ['Light', 'Dark', 'Dark High Contrast', 'Blue LT', 'Blue DT'])
         self.assertEqual([b.style for b in view.buttons],
-                         ['primary', 'default', 'default', 'default'])
+                         ['primary', 'default', 'default', 'default', 'default'])
         self.assertTrue(all(b.icon == 'none' for b in view.buttons))
         self.assertIs(view.selected_button, view.buttons[0])
         view.measure(320, 240)
@@ -228,7 +228,8 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(tuple(view.note.bounds), (8, 32, 304, 20))
         self.assertEqual([tuple(b.bounds) for b in view.buttons],
                          [(8, 60, 304, 28), (8, 96, 304, 28),
-                          (8, 132, 304, 28), (8, 168, 304, 28)])
+                          (8, 132, 304, 28), (8, 168, 304, 28),
+                          (8, 204, 304, 28)])
 
     def test_theme_view_switches_all_themes_and_rejects_unknown_names(self):
         view = ThemeView(time_text='19:42')
@@ -282,14 +283,14 @@ class ThemeSelectionTests(unittest.TestCase):
         # active theme, and opening the page alone does not apply it.
         self.assertEqual(themes.get_theme().name, 'light')
         self.assertEqual(view.selected_theme, 'blue-lt')
-        self.assertIs(manager.focused, view.buttons[2])
-        self.assertEqual([b.style for b in view.buttons],
-                         ['default', 'default', 'primary', 'default'])
-        # Moving focus only moves the ring; primary stays on the configuration.
-        self.assertTrue(manager.handle_key(KeyEvent(KeyKind.DOWN), 10))
         self.assertIs(manager.focused, view.buttons[3])
         self.assertEqual([b.style for b in view.buttons],
-                         ['default', 'default', 'primary', 'default'])
+                         ['default', 'default', 'default', 'primary', 'default'])
+        # Moving focus only moves the ring; primary stays on the configuration.
+        self.assertTrue(manager.handle_key(KeyEvent(KeyKind.DOWN), 10))
+        self.assertIs(manager.focused, view.buttons[4])
+        self.assertEqual([b.style for b in view.buttons],
+                         ['default', 'default', 'default', 'primary', 'default'])
         # BACK closes without applying, saving or changing the configuration.
         self.assertTrue(manager.handle_key(KeyEvent(KeyKind.BACK), 11))
         self.assertIs(navigation.current, base)
@@ -316,9 +317,9 @@ class ThemeSelectionTests(unittest.TestCase):
         view = ThemeView(time_text='19:42', settings=store)
         navigation.push(view, initial_focus=view.selected_button)
         manager.handle_key(KeyEvent(KeyKind.DOWN), 13)
-        self.assertIs(manager.focused, view.buttons[3])
+        self.assertIs(manager.focused, view.buttons[4])
         self.assertEqual([b.style for b in view.buttons],
-                         ['default', 'default', 'primary', 'default'])
+                         ['default', 'default', 'default', 'primary', 'default'])
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(manager.handle_key(KeyEvent(KeyKind.OK), 14))
         self.assertIs(navigation.current, base)
@@ -329,8 +330,9 @@ class ThemeSelectionTests(unittest.TestCase):
     def test_settings_label_follows_external_theme_changes(self):
         view = SettingsHomeView(time_text='19:42')
         self.addCleanup(view.dispose)
-        for name, label in (('dark', 'Dark'), ('blue-lt', 'Blue LT'),
-                            ('blue-dt', 'Blue DT'), ('light', 'Light')):
+        for name, label in (('dark', 'Dark'), ('dark-hc', 'Dark High Contrast'),
+                            ('blue-lt', 'Blue LT'), ('blue-dt', 'Blue DT'),
+                            ('light', 'Light')):
             themes.set_theme(name)
             self.assertEqual(view.theme_button.trailing_label.value, label)
         self.assertEqual(SettingsHomeView().theme_button.trailing_label.value, 'Light')
@@ -601,7 +603,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
         self.assertEqual(theme_view.selected_theme, 'light')
         self.assertEqual([b.style for b in theme_view.buttons],
-                         ['primary', 'default', 'default', 'default'])
+                         ['primary', 'default', 'default', 'default', 'default'])
         self.assertEqual(themes.get_theme().name, 'light')
 
         # BACK closes the chooser without saving or applying the focused row.
@@ -651,13 +653,13 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertEqual(app.navigation.depth, 3)
         self.assertEqual(theme_view.selected_theme, 'dark')
         self.assertEqual([b.style for b in theme_view.buttons],
-                         ['default', 'primary', 'default', 'default'])
+                         ['default', 'primary', 'default', 'default', 'default'])
         self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
         # Focus another row then BACK: still dark and still saved as dark.
         self.press(KeyKind.DOWN, 1012)
         self.assertIs(app.focus_manager.focused, theme_view.buttons[2])
         self.assertEqual([b.style for b in theme_view.buttons],
-                         ['default', 'primary', 'default', 'default'])
+                         ['default', 'primary', 'default', 'default', 'default'])
         self.press(KeyKind.BACK, 1013)
         self.assertIs(app.navigation.current, settings_view)
         self.assertEqual(app.navigation.depth, 2)
@@ -673,11 +675,12 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
         self.press(KeyKind.DOWN, 1015)
         self.press(KeyKind.DOWN, 1016)
-        self.assertIs(app.focus_manager.focused, theme_view.buttons[3])
+        self.press(KeyKind.DOWN, 1017)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[4])
         self.assertEqual([b.style for b in theme_view.buttons],
-                         ['default', 'primary', 'default', 'default'])
+                         ['default', 'primary', 'default', 'default', 'default'])
         with contextlib.redirect_stdout(io.StringIO()):
-            self.press(KeyKind.OK, 1017)
+            self.press(KeyKind.OK, 1018)
         self.assertIs(app.navigation.current, settings_view)
         self.assertEqual(app.navigation.depth, 2)
         self.assertEqual(themes.get_theme().name, 'blue-dt')
@@ -689,7 +692,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertEqual(self.display.calls[-1][5], blue_dt_settings_frame)
         self.assertEqual(self.frame(), blue_dt_settings_frame)
 
-        self.press(KeyKind.BACK, 1018)
+        self.press(KeyKind.BACK, 1019)
         self.assertIs(app.navigation.current, app.home)
         self.assertEqual(app.navigation.depth, 1)
         self.assertIs(app.focus_manager.focused, app.home.buttons[3])
@@ -746,6 +749,66 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertEqual(app.navigation.depth, 1)
         self.assertIs(app.focus_manager.focused, app.home.buttons[3])
 
+    def test_settings_dark_high_contrast_select_save_and_restart_restore(self):
+        app = self.make(settings=self.make_store())
+        app.pump(1000)
+        for now in (1001, 1002, 1003):
+            self.press(KeyKind.DOWN, now)
+        self.press(KeyKind.OK, 1004)
+        settings_view = app.navigation.current
+        self.assertIsInstance(settings_view, SettingsHomeView)
+        self.press(KeyKind.OK, 1005)
+        theme_view = app.navigation.current
+        self.assertIsInstance(theme_view, ThemeView)
+        self.assertEqual([b.label.value for b in theme_view.buttons],
+                         ['Light', 'Dark', 'Dark High Contrast',
+                          'Blue LT', 'Blue DT'])
+        # Dark High Contrast is directly below Dark: two DOWNs from Light.
+        self.press(KeyKind.DOWN, 1006)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[1])
+        self.press(KeyKind.DOWN, 1007)
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[2])
+        self.assertEqual(theme_view.buttons[2].label.value,
+                         'Dark High Contrast')
+        self.assertEqual(theme_view.selected_theme, 'light')
+        self.assertEqual(themes.get_theme().name, 'light')
+        self.assertEqual(self.frame(), reference_theme_frame(2))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.press(KeyKind.OK, 1008)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertTrue(theme_view._disposed)
+        self.assertEqual(themes.get_theme().name, 'dark-hc')
+        self.assertEqual(settings_view.theme_button.trailing_label.value,
+                         'Dark High Contrast')
+        self.assertEqual(json.loads(self.sd.read_text())['data'],
+                         {MENU_FIELD_KEY: 'Text', THEME_KEY: 'dark-hc'})
+        dark_hc_settings_frame = reference_settings_frame()
+        self.assertEqual(self.display.calls[-1][5], dark_hc_settings_frame)
+        self.assertEqual(self.frame(), dark_hc_settings_frame)
+        self.assertEqual(app.home.background.value,
+                         themes.color('background'))
+        # Reopening marks Dark High Contrast as primary and focuses it.
+        self.press(KeyKind.OK, 1009)
+        theme_view = app.navigation.current
+        self.assertIsInstance(theme_view, ThemeView)
+        self.assertEqual(theme_view.selected_theme, 'dark-hc')
+        self.assertEqual([b.style for b in theme_view.buttons],
+                         ['default', 'default', 'primary', 'default', 'default'])
+        self.assertIs(app.focus_manager.focused, theme_view.buttons[2])
+        self.press(KeyKind.BACK, 1010)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(themes.get_theme().name, 'dark-hc')
+        # Restart: a fresh store restores Dark High Contrast before building.
+        app.dispose()
+        app.stop()
+        self.app = None
+        fresh = self.make(settings=self.make_store())
+        self.assertEqual(themes.get_theme().name, 'dark-hc')
+        self.assertEqual(fresh.home.background.value,
+                         themes.color('background'))
+        fresh.pump(2000)
+        self.assertEqual(self.display.calls[-1][5], reference_home_frame(0))
+        self.assertEqual(self.frame(), reference_home_frame(0))
 
 class StartupThemeTests(TempSettingsMixin, unittest.TestCase):
     def setUp(self):

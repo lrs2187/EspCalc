@@ -12,8 +12,10 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from firefly.themes import (  # noqa: E402
     BLUE_DT_SCHEME, BLUE_DT_THEME, BLUE_LT_SCHEME, BLUE_LT_THEME,
-    DARK_SCHEME, DARK_THEME, LIGHT_SCHEME, LIGHT_THEME, THEMES,
-    BlueDTTheme, BlueLTTheme, DarkTheme, LightTheme, ThemeBase, get_theme, rgb565,
+    DARK_HC_SCHEME, DARK_HC_THEME, DARK_SCHEME, DARK_THEME,
+    LIGHT_SCHEME, LIGHT_THEME, THEMES,
+    BlueDTTheme, BlueLTTheme, DarkHCTheme, DarkTheme, LightTheme,
+    ThemeBase, get_theme, rgb565,
 )
 
 SCHEMA_DIR = ROOT / 'docs' / 'design' / 'schemas' / 'material3'
@@ -21,12 +23,16 @@ CAPTURED_AT = '2026-12-27T13:11:09.593Z'
 EXPECTED_MODES = {
     'light': ('Light', True),
     'dark': ('Dark', False),
+    'dark-hc': ('Dark High Contrast', False),
     'blue-lt': ('Blue LT', False),
     'blue-dt': ('Blue DT', False),
 }
 EXPECTED_ADDONS = {
-    'light': '#F5F5F5', 'dark': '#000000',
-    'blue-lt': '#F5F5F5', 'blue-dt': '#000000',
+    'light': '#F5F5F5',
+    'dark': '#000000',
+    'dark-hc': '#000000',
+    'blue-lt': '#F5F5F5',
+    'blue-dt': '#000000',
 }
 EXPECTED_ROLES = (
     'primary', 'surface-tint', 'on-primary', 'primary-container',
@@ -48,6 +54,7 @@ EXPECTED_ROLES = (
 EXPECTED_COLOR_SHA256 = {
     'light': '3b5364cd6b56f22d5bfdd896edfa98b588f78f2a4d6aea07be4f6406a5120754',
     'dark': '8deca5ee117a5b4d835ea131388545f36da90840ce3c445bb753440013701e4c',
+    'dark-hc': '57960a62e8e4e26aea73a97b1597a63fd7b074f2e6ad79cf24317aeb4dd6e00c',
     'blue-lt': '5f305b48062e89bb6543b49e09d58f130c7338559828154c0552473d79015375',
     'blue-dt': '55a85cb9d0d9dcfcdebc83720072dfecfb559e0e0a445e2129fdbd4ae25697db',
 }
@@ -59,6 +66,13 @@ EXPECTED_ANCHORS = {
     'dark': {
         'primary': '#D0BCFF', 'background': '#141218',
         'on-primary': '#381E72', 'on-surface': '#E6E0E9',
+    },
+    'dark-hc': {
+        'primary': '#FFF9FF', 'on-primary': '#000000',
+        'primary-container': '#D3C1FF', 'background': '#141218',
+        'on-background': '#E6E0E9', 'on-surface': '#FFFFFF',
+        'outline': '#CEC8D4', 'outline-variant': '#CEC8D4',
+        'surface-container-highest': '#36343A',
     },
     'blue-lt': {
         'primary': '#485E92', 'background': '#FDF7FF',
@@ -81,7 +95,7 @@ class Material3SchemaTests(unittest.TestCase):
         path = SCHEMA_DIR / (name + '.json')
         return json.loads(path.read_text(encoding='utf-8'))
 
-    def test_archive_contains_only_the_four_requested_schemes(self):
+    def test_archive_contains_only_the_five_requested_schemes(self):
         self.assertEqual(
             {path.name for path in SCHEMA_DIR.glob('*.json')},
             {name + '.json' for name in EXPECTED_MODES},
@@ -125,12 +139,13 @@ class Material3SchemaTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(canonical).hexdigest(),
                                  EXPECTED_COLOR_SHA256[name])
 
-    def test_builtin_runtime_themes_cover_all_four_requested_schemes(self):
+    def test_builtin_runtime_themes_cover_all_five_requested_schemes(self):
         self.assertEqual(set(THEMES), set(EXPECTED_MODES))
         self.assertIs(get_theme(), LIGHT_THEME)
         for name, cls, theme_obj, scheme in (
             ('light', LightTheme, LIGHT_THEME, LIGHT_SCHEME),
             ('dark', DarkTheme, DARK_THEME, DARK_SCHEME),
+            ('dark-hc', DarkHCTheme, DARK_HC_THEME, DARK_HC_SCHEME),
             ('blue-lt', BlueLTTheme, BLUE_LT_THEME, BLUE_LT_SCHEME),
             ('blue-dt', BlueDTTheme, BLUE_DT_THEME, BLUE_DT_SCHEME),
         ):
@@ -147,6 +162,7 @@ class Material3SchemaTests(unittest.TestCase):
         for name, cls, theme_obj, scheme in (
             ('light', LightTheme, LIGHT_THEME, LIGHT_SCHEME),
             ('dark', DarkTheme, DARK_THEME, DARK_SCHEME),
+            ('dark-hc', DarkHCTheme, DARK_HC_THEME, DARK_HC_SCHEME),
             ('blue-lt', BlueLTTheme, BLUE_LT_THEME, BLUE_LT_SCHEME),
             ('blue-dt', BlueDTTheme, BLUE_DT_THEME, BLUE_DT_SCHEME),
         ):

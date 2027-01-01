@@ -1,4 +1,4 @@
-"""Retained theme chooser page: four full-width pill buttons."""
+"""Retained theme chooser page: one full-width pill button per configured theme."""
 from firefly.controls.basic import Button, TextBlock
 from firefly.controls import ContentView, StackPanel
 from firefly import themes as _theme

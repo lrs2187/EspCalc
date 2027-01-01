@@ -4,18 +4,22 @@ from .light import LightTheme
 from .dark import DarkTheme
 from .blue_lt import BlueLTTheme
 from .blue_dt import BlueDTTheme
+from .dark_hc import DarkHCTheme
 
 LIGHT_SCHEME = LightTheme.DEFAULT_SCHEME
 DARK_SCHEME = DarkTheme.DEFAULT_SCHEME
+DARK_HC_SCHEME = DarkHCTheme.DEFAULT_SCHEME
 BLUE_LT_SCHEME = BlueLTTheme.DEFAULT_SCHEME
 BLUE_DT_SCHEME = BlueDTTheme.DEFAULT_SCHEME
 LIGHT_THEME = LightTheme()
 DARK_THEME = DarkTheme()
+DARK_HC_THEME = DarkHCTheme()
 BLUE_LT_THEME = BlueLTTheme()
 BLUE_DT_THEME = BlueDTTheme()
 THEMES = {
     LIGHT_THEME.name: LIGHT_THEME,
     DARK_THEME.name: DARK_THEME,
+    DARK_HC_THEME.name: DARK_HC_THEME,
     BLUE_LT_THEME.name: BLUE_LT_THEME,
     BLUE_DT_THEME.name: BLUE_DT_THEME,
 }
@@ -120,8 +124,11 @@ FOCUS_OUTSET = 3
 
 __all__ = [
     "ThemeBase", "LightTheme", "DarkTheme", "BlueLTTheme", "BlueDTTheme",
+    "DarkHCTheme",
     "LIGHT_SCHEME", "DARK_SCHEME", "BLUE_LT_SCHEME", "BLUE_DT_SCHEME",
-    "LIGHT_THEME", "DARK_THEME", "BLUE_LT_THEME", "BLUE_DT_THEME", "THEMES",
+    "DARK_HC_SCHEME",
+    "LIGHT_THEME", "DARK_THEME", "BLUE_LT_THEME", "BLUE_DT_THEME",
+    "DARK_HC_THEME", "THEMES",
     "rgb565", "register_theme", "get_theme", "set_theme", "watch_theme",
     "unwatch_theme", "color", "blend", "set_pixel_format", "pixel_format",
     "LOGICAL_WIDTH", "LOGICAL_HEIGHT", "BUTTON_WIDTH", "BUTTON_HEIGHT", "FOCUS_OUTSET",

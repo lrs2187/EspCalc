@@ -1,12 +1,13 @@
 """Retained theme chooser page: four full-width pill buttons."""
-from firefly.controls.basic import Button
+from firefly.controls.basic import Button, TextBlock
 from firefly.controls import ContentView, StackPanel
 from firefly import themes as _theme
-from .status_bar import CLOCK_FALLBACK, StatusBar
+from ..common.status_bar import CLOCK_FALLBACK, StatusBar
 from settings import (THEME_KEY, THEME_LABELS, THEME_ORDER, normalize_theme,
                       read_theme_name)
 
 THEME_PAGE_NAME = "主题"
+THEME_NOTE = "由于屏幕色准原因，不保证显示理想"
 
 
 def _theme_action(view, name):
@@ -24,7 +25,7 @@ class ThemeView(ContentView):
     """
 
     __slots__ = (
-        "status", "layout", "body", "buttons", "theme_names",
+        "status", "layout", "body", "note", "buttons", "theme_names",
         "selected_theme", "_selected", "_settings", "save_result",
     )
 
@@ -48,6 +49,10 @@ class ThemeView(ContentView):
             time_text, colon_visible=colon_visible, page_name=self.title,
             show_back=True, parent_page_name=parent_page_name))
         self.body = self.layout.add(StackPanel(spacing=8, margin=(8, 0, 8, 0)))
+        self.note = self.body.add(TextBlock(
+            THEME_NOTE, font="regular14", color=_theme.color("on-background"),
+            height=20))
+        self.note.bind_theme(self.note.color, "on-background")
         self.theme_names = THEME_ORDER
         buttons = []
         for name in THEME_ORDER:
@@ -111,7 +116,8 @@ class ThemeView(ContentView):
         self.status = None
         self.layout = None
         self.body = None
+        self.note = None
         self.buttons = ()
 
 
-__all__ = ["ThemeView", "THEME_PAGE_NAME"]
+__all__ = ["ThemeView", "THEME_PAGE_NAME", "THEME_NOTE"]

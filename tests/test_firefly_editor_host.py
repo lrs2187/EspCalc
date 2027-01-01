@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 import native_host  # noqa: E402
 from firefly import Dispatcher, KeyKind  # noqa: E402
 from firefly.core import KeyEvent, Invalidation  # noqa: E402
-from views.input_method import InputMethodView  # noqa: E402
+from views.common.input_method import InputMethodView  # noqa: E402
 from firefly.input import InputService  # noqa: E402
 from firefly.input_method.session import InputMethodSession  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402

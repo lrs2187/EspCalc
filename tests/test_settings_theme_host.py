@@ -24,7 +24,9 @@ from settings import (DEFAULT_SETTINGS, MENU_FIELD_KEY, THEME_DEFAULT,
                       THEME_KEY, THEME_LABELS, THEME_ORDER, SettingsStore,
                       apply_saved_theme, normalize_theme, read_theme_name)
 from startup import DeviceShell  # noqa: E402
-from views import SettingsView, ThemeView, build_home, build_splash  # noqa: E402
+from views import (AboutView, SettingsHomeView, ThemeView, build_home,  # noqa: E402
+                   build_splash)
+from versions import UI_VERSION, read_versions  # noqa: E402
 
 
 _BACKEND = None
@@ -53,7 +55,7 @@ def reference_home_frame(focused=0):
 
 
 def reference_settings_frame(focused=True):
-    root = SettingsView(parent_page_name='主页', time_text='19:42')
+    root = SettingsHomeView(parent_page_name='主页', time_text='19:42')
     root.theme_button.state.set('focused' if focused else 'rest')
     return retained_full_frame(root)
 
@@ -61,6 +63,17 @@ def reference_settings_frame(focused=True):
 def reference_theme_frame(focused=0):
     root = ThemeView(parent_page_name='设置', time_text='19:42')
     root.buttons[focused].state.set('focused')
+    return retained_full_frame(root)
+
+
+def reference_settings_about_frame():
+    root = SettingsHomeView(parent_page_name='主页', time_text='19:42')
+    root.about_button.state.set('focused')
+    return retained_full_frame(root)
+
+
+def reference_about_frame():
+    root = AboutView(parent_page_name='设置', time_text='19:42')
     return retained_full_frame(root)
 
 
@@ -110,8 +123,9 @@ class ThemeSelectionTests(unittest.TestCase):
     def test_normalize_and_read_theme_helpers(self):
         self.assertEqual(THEME_DEFAULT, 'light')
         self.assertEqual(THEME_ORDER, ('light', 'dark', 'blue-lt', 'blue-dt'))
-        self.assertEqual(THEME_LABELS['dark'], '深色')
-        self.assertEqual(THEME_LABELS['blue-lt'], '浅色 (Blue)')
+        self.assertEqual(THEME_LABELS, {
+            'light': 'Light', 'dark': 'Dark',
+            'blue-lt': 'Blue LT', 'blue-dt': 'Blue DT'})
         for name in THEME_ORDER:
             self.assertEqual(normalize_theme(name), name)
         for bad in (None, '', 'neon', 'Light', 1, True, [], {}):
@@ -148,7 +162,7 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(apply_saved_theme(None), 'light')
 
     def test_settings_view_structure_matches_figma(self):
-        view = SettingsView(time_text='19:42')
+        view = SettingsHomeView(time_text='19:42')
         self.addCleanup(view.dispose)
         self.assertEqual(view.title, '设置')
         self.assertEqual(view.status.page_name, '设置')
@@ -159,7 +173,7 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(button.style, 'default')
         self.assertEqual(button.icon, 'both_label')
         self.assertEqual(button.glyph, 'theme')
-        self.assertEqual(button.trailing_label.value, '浅色')
+        self.assertEqual(button.trailing_label.value, 'Light')
         self.assertEqual(button.trailing_glyph, 'arrow_right')
         self.assertEqual(button.state.value, 'rest')
         view.measure(320, 240)
@@ -167,6 +181,15 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(tuple(view.bounds), (0, 0, 320, 240))
         self.assertEqual(tuple(view.status.bounds), (0, 0, 320, 24))
         self.assertEqual(tuple(button.bounds), (8, 32, 304, 28))
+        about = view.about_button
+        self.assertEqual(about.label.value, '关于')
+        self.assertEqual(about.style, 'default')
+        self.assertEqual(about.icon, 'both_label')
+        self.assertEqual(about.glyph, 'info')
+        self.assertEqual(about.trailing_label.value, '0.4.0')
+        self.assertEqual(about.trailing_glyph, 'arrow_right')
+        self.assertEqual(about.state.value, 'rest')
+        self.assertEqual(tuple(about.bounds), (8, 68, 304, 28))
 
     def test_theme_view_structure_matches_figma(self):
         view = ThemeView(time_text='19:42')
@@ -176,17 +199,21 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertTrue(view.status.show_back)
         self.assertEqual(view.status.parent_page_name, '设置')
         self.assertEqual(view.selected_theme, 'light')
+        self.assertEqual(view.note.text.value,
+                         '由于屏幕色准原因，不保证显示理想')
+        self.assertEqual(view.note.font, 'regular14')
         self.assertEqual([b.label.value for b in view.buttons],
-                         ['浅色', '深色', '浅色 (Blue)', '深色 (Blue)'])
+                         ['Light', 'Dark', 'Blue LT', 'Blue DT'])
         self.assertEqual([b.style for b in view.buttons],
                          ['primary', 'default', 'default', 'default'])
         self.assertTrue(all(b.icon == 'none' for b in view.buttons))
         self.assertIs(view.selected_button, view.buttons[0])
         view.measure(320, 240)
         view.arrange(0, 0, 320, 240)
+        self.assertEqual(tuple(view.note.bounds), (8, 32, 304, 20))
         self.assertEqual([tuple(b.bounds) for b in view.buttons],
-                         [(8, 32, 304, 28), (8, 68, 304, 28),
-                          (8, 104, 304, 28), (8, 140, 304, 28)])
+                         [(8, 60, 304, 28), (8, 96, 304, 28),
+                          (8, 132, 304, 28), (8, 168, 304, 28)])
 
     def test_theme_view_switches_all_themes_and_rejects_unknown_names(self):
         view = ThemeView(time_text='19:42')
@@ -208,7 +235,7 @@ class ThemeSelectionTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             ThemeView(settings=object())
         with self.assertRaises(TypeError):
-            SettingsView(settings=object())
+            SettingsHomeView(settings=object())
         view.dispose()
         self.assertFalse(view.select_theme('dark'))
 
@@ -285,16 +312,16 @@ class ThemeSelectionTests(unittest.TestCase):
                          {'theme': 'blue-dt', 'other': 7})
 
     def test_settings_label_follows_external_theme_changes(self):
-        view = SettingsView(time_text='19:42')
+        view = SettingsHomeView(time_text='19:42')
         self.addCleanup(view.dispose)
-        for name, label in (('dark', '深色'), ('blue-lt', '浅色 (Blue)'),
-                            ('blue-dt', '深色 (Blue)'), ('light', '浅色')):
+        for name, label in (('dark', 'Dark'), ('blue-lt', 'Blue LT'),
+                            ('blue-dt', 'Blue DT'), ('light', 'Light')):
             themes.set_theme(name)
             self.assertEqual(view.theme_button.trailing_label.value, label)
-        self.assertEqual(SettingsView().theme_button.trailing_label.value, '浅色')
+        self.assertEqual(SettingsHomeView().theme_button.trailing_label.value, 'Light')
 
     def test_mounted_settings_page_repaints_full_frame_on_theme_switch(self):
-        view = SettingsView(time_text='19:42')
+        view = SettingsHomeView(time_text='19:42')
         display = RecordingDisplay()
         host = RetainedHost(view, NativeRenderer(native_host.HostNativeModule()), display)
         self.addCleanup(host.dispose)
@@ -308,7 +335,7 @@ class ThemeSelectionTests(unittest.TestCase):
         themes.set_theme('dark')
         self.assertEqual(view.background.value, themes.color('background'))
         self.assertEqual(view.status.background.value, themes.color('surface-variant'))
-        self.assertEqual(view.theme_button.trailing_label.value, '深色')
+        self.assertEqual(view.theme_button.trailing_label.value, 'Dark')
         host.flush(1)
         dark_frame = reference_settings_frame(focused=False)
         self.assertNotEqual(dark_frame, light_frame)
@@ -317,6 +344,91 @@ class ThemeSelectionTests(unittest.TestCase):
         self.assertEqual(host.last_present_reason, 'full')
         self.assertEqual(host.render_count, 2)
 
+        themes.set_theme('light')
+        host.flush(2)
+        self.assertEqual(display.calls[-1][5], light_frame)
+        self.assertEqual(host.render_count, 3)
+
+
+class AboutPageTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = themes.set_theme('light')
+        self.addCleanup(themes.set_theme, self.previous)
+
+    def test_about_view_structure_matches_figma(self):
+        versions = {
+            'ui': '0.4.0', 'firmware': 'fw-test',
+            'micropython': 'mp-test', 'firefly': 'fl-test',
+        }
+        view = AboutView(time_text='19:42', versions=versions)
+        self.addCleanup(view.dispose)
+        self.assertEqual(view.title, '关于')
+        self.assertEqual(view.status.page_name, '关于')
+        self.assertTrue(view.status.show_back)
+        self.assertEqual(view.status.parent_page_name, '设置')
+        title = view.title_block
+        self.assertEqual(title.text.value, 'ESP32-S3 Calc')
+        self.assertEqual(title.font, 'regular20')
+        self.assertEqual(title.align, 'center')
+        self.assertEqual(title.color.value, themes.color('on-background'))
+        self.assertEqual(view.version_lines, (
+            'UI 版本：0.4.0', 'MicroPython 版本：mp-test',
+            'Firefly 前端版本：fl-test', 'Firefly 固件版本：fw-test'))
+        self.assertTrue(all(block.font == 'regular16' for block in view.version_blocks))
+        self.assertTrue(all(block.color.value == themes.color('on-background')
+                            for block in view.version_blocks))
+        self.assertEqual(view.separator.background.value, themes.color('outline'))
+        self.assertEqual([line.text.value for line in view.license_lines], [
+            'Copyright © 2026-2027 lrsgzs',
+            'Licensed under MIT License'])
+        self.assertTrue(all(line.font == 'regular16' for line in view.license_lines))
+        self.assertTrue(all(line.color.value == themes.color('on-background')
+                            for line in view.license_lines))
+        view.measure(320, 240)
+        view.arrange(0, 0, 320, 240)
+        self.assertEqual(tuple(view.status.bounds), (0, 0, 320, 24))
+        self.assertEqual(tuple(title.bounds), (8, 32, 304, 29))
+        self.assertEqual([tuple(block.bounds) for block in view.version_blocks],
+                         [(8, 69, 304, 23), (8, 100, 304, 23),
+                          (8, 131, 304, 23), (8, 162, 304, 23)])
+        self.assertEqual(tuple(view.separator.bounds), (8, 193, 304, 1))
+        self.assertEqual([tuple(line.bounds) for line in view.license_lines],
+                         [(8, 201, 304, 23), (8, 232, 304, 23)])
+        self.assertEqual(AboutView.__module__, 'views.settings_views.about')
+        self.assertEqual(ThemeView.__module__, 'views.settings_views.theme')
+        with self.assertRaises(TypeError):
+            AboutView(versions=['bad'])
+
+    def test_versions_and_settings_row_use_ui_version(self):
+        self.assertEqual(UI_VERSION, '0.4.0')
+        self.assertEqual(read_versions(), {
+            'ui': '0.4.0', 'firmware': '0.4.0',
+            'micropython': '0.4.0', 'firefly': '0.4.0'})
+        view = SettingsHomeView(time_text='19:42')
+        self.addCleanup(view.dispose)
+        self.assertEqual(view.about_button.trailing_label.value, UI_VERSION)
+
+    def test_about_page_follows_active_theme_and_repaints(self):
+        view = AboutView(time_text='19:42')
+        display = RecordingDisplay()
+        host = RetainedHost(view, NativeRenderer(native_host.HostNativeModule()), display)
+        self.addCleanup(host.dispose)
+        host.flush(0)
+        light_frame = reference_about_frame()
+        self.assertEqual(display.calls[-1][0], 'show')
+        self.assertEqual(display.calls[-1][5], light_frame)
+        self.assertEqual(view.title_block.color.value, themes.color('on-background'))
+        self.assertEqual(view.separator.background.value, themes.color('outline'))
+        themes.set_theme('dark')
+        self.assertEqual(view.background.value, themes.color('background'))
+        self.assertEqual(view.title_block.color.value, themes.color('on-background'))
+        self.assertEqual(view.separator.background.value, themes.color('outline'))
+        host.flush(1)
+        dark_frame = reference_about_frame()
+        self.assertNotEqual(dark_frame, light_frame)
+        self.assertEqual(display.calls[-1][5], dark_frame)
+        self.assertEqual(host.last_present_reason, 'full')
+        self.assertEqual(host.render_count, 2)
         themes.set_theme('light')
         host.flush(2)
         self.assertEqual(display.calls[-1][5], light_frame)
@@ -368,7 +480,7 @@ class ThemePersistenceTests(TempSettingsMixin, unittest.TestCase):
         reopened = ThemeView(time_text='19:42', settings=store)
         self.addCleanup(reopened.dispose)
         self.assertEqual(reopened.selected_theme, 'dark')
-        self.assertEqual(reopened.selected_button.label.value, '深色')
+        self.assertEqual(reopened.selected_button.label.value, 'Dark')
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(reopened.select_theme('blue-dt'))
         self.assertEqual(json.loads(self.flash.read_text())['data'], {
@@ -450,7 +562,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.press(KeyKind.OK, 1004)
         self.assertEqual(app.last_action, ('settings', 1004))
         settings_view = app.navigation.current
-        self.assertIsInstance(settings_view, SettingsView)
+        self.assertIsInstance(settings_view, SettingsHomeView)
         self.assertEqual(app.navigation.depth, 2)
         self.assertEqual(settings_view.title, '设置')
         self.assertEqual(settings_view.status.parent_page_name, '主页')
@@ -484,7 +596,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIs(app.focus_manager.focused, settings_view.theme_button)
         self.assertTrue(theme_view._disposed)
         self.assertEqual(themes.get_theme().name, 'light')
-        self.assertEqual(settings_view.theme_button.trailing_label.value, '浅色')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, 'Light')
         self.assertNotIn(THEME_KEY, store.load())
         self.assertEqual(self.display.calls[-1][5], reference_settings_frame())
         self.assertEqual(self.frame(), reference_settings_frame())
@@ -503,7 +615,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIs(app.focus_manager.focused, settings_view.theme_button)
         self.assertTrue(theme_view._disposed)
         self.assertEqual(themes.get_theme().name, 'dark')
-        self.assertEqual(settings_view.theme_button.trailing_label.value, '深色')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, 'Dark')
         self.assertEqual(json.loads(self.sd.read_text())['data'],
                          {MENU_FIELD_KEY: 'Text', THEME_KEY: 'dark'})
         self.assertEqual(self.display.calls[-1][0], 'show')
@@ -535,7 +647,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertIs(app.navigation.current, settings_view)
         self.assertEqual(app.navigation.depth, 2)
         self.assertEqual(themes.get_theme().name, 'dark')
-        self.assertEqual(settings_view.theme_button.trailing_label.value, '深色')
+        self.assertEqual(settings_view.theme_button.trailing_label.value, 'Dark')
         self.assertEqual(json.loads(self.sd.read_text())['data'],
                          {MENU_FIELD_KEY: 'Text', THEME_KEY: 'dark'})
 
@@ -555,7 +667,7 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         self.assertEqual(app.navigation.depth, 2)
         self.assertEqual(themes.get_theme().name, 'blue-dt')
         self.assertEqual(settings_view.theme_button.trailing_label.value,
-                         '深色 (Blue)')
+                         'Blue DT')
         self.assertEqual(json.loads(self.sd.read_text())['data'],
                          {MENU_FIELD_KEY: 'Text', THEME_KEY: 'blue-dt'})
         blue_dt_settings_frame = reference_settings_frame()
@@ -579,6 +691,42 @@ class AppThemeFlowTests(TempSettingsMixin, unittest.TestCase):
         fresh.pump(2000)
         self.assertEqual(self.display.calls[-1][5], reference_home_frame(0))
         self.assertEqual(self.frame(), reference_home_frame(0))
+
+    def test_settings_about_row_opens_about_and_back_restores_focus(self):
+        app = self.make(settings=self.make_store())
+        app.pump(1000)
+        for now in (1001, 1002, 1003):
+            self.press(KeyKind.DOWN, now)
+        self.press(KeyKind.OK, 1004)
+        settings_view = app.navigation.current
+        self.assertIsInstance(settings_view, SettingsHomeView)
+        self.assertIs(app.focus_manager.focused, settings_view.theme_button)
+        self.press(KeyKind.DOWN, 1005)
+        self.assertIs(app.focus_manager.focused, settings_view.about_button)
+        self.assertEqual(settings_view.about_button.state.value, 'focused')
+        self.press(KeyKind.OK, 1006)
+        about = app.navigation.current
+        self.assertIsInstance(about, AboutView)
+        self.assertEqual(app.navigation.depth, 3)
+        self.assertEqual(about.title, '关于')
+        self.assertEqual(about.status.parent_page_name, '设置')
+        self.assertEqual(about.version_lines, (
+            'UI 版本：0.4.0', 'MicroPython 版本：0.4.0',
+            'Firefly 前端版本：0.4.0', 'Firefly 固件版本：0.4.0'))
+        self.assertEqual(self.display.calls[-1][0], 'show')
+        self.assertEqual(self.display.calls[-1][5], reference_about_frame())
+        self.assertEqual(self.frame(), reference_about_frame())
+        self.press(KeyKind.BACK, 1007)
+        self.assertIs(app.navigation.current, settings_view)
+        self.assertEqual(app.navigation.depth, 2)
+        self.assertTrue(about._disposed)
+        self.assertIs(app.focus_manager.focused, settings_view.about_button)
+        self.assertEqual(self.display.calls[-1][5],
+                         reference_settings_about_frame())
+        self.press(KeyKind.BACK, 1008)
+        self.assertIs(app.navigation.current, app.home)
+        self.assertEqual(app.navigation.depth, 1)
+        self.assertIs(app.focus_manager.focused, app.home.buttons[3])
 
 
 class StartupThemeTests(TempSettingsMixin, unittest.TestCase):

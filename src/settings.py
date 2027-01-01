@@ -24,10 +24,10 @@ THEME_KEY = "theme"
 THEME_DEFAULT = "light"
 THEME_ORDER = ("light", "dark", "blue-lt", "blue-dt")
 THEME_LABELS = {
-    "light": "浅色",
-    "dark": "深色",
-    "blue-lt": "浅色 (Blue)",
-    "blue-dt": "深色 (Blue)",
+    "light": "Light",
+    "dark": "Dark",
+    "blue-lt": "Blue LT",
+    "blue-dt": "Blue DT",
 }
 DEFAULT_SETTINGS = {MENU_FIELD_KEY: "Text"}
 

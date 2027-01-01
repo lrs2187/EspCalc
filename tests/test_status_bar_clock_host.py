@@ -13,8 +13,8 @@ from firefly.core.control import flatten_controls  # noqa: E402
 from firefly.input_method.session import InputMethodSession  # noqa: E402
 from views import (MenuView, MessageBoxView, StatusBar,  # noqa: E402
     build_home)
-from views.input_method import InputMethodView  # noqa: E402
-from views.status_bar import (CLOCK_FONT, CLOCK_FRAME_HEIGHT, CLOCK_FRAME_WIDTH,  # noqa: E402
+from views.common.input_method import InputMethodView  # noqa: E402
+from views.common.status_bar import (CLOCK_FONT, CLOCK_FRAME_HEIGHT, CLOCK_FRAME_WIDTH,  # noqa: E402
     CLOCK_FRAME_Y, CLOCK_FALLBACK)
 
 

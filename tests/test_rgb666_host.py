@@ -15,7 +15,7 @@ from firefly.controls import Border, TextBlock  # noqa: E402
 from firefly.core import RGB565Surface, RGB666Surface  # noqa: E402
 from firefly.native import NativeRenderer  # noqa: E402
 from firefly.rendering import RetainedHost  # noqa: E402
-from views import SettingsView, ThemeView, build_home, build_splash  # noqa: E402
+from views import SettingsHomeView, ThemeView, build_home, build_splash  # noqa: E402
 
 
 class RecordingDisplay:
@@ -104,7 +104,7 @@ class RGB666RenderTests(ThemeFormatMixin, unittest.TestCase):
         return host
 
     def test_host_defaults_to_rgb666_surface_and_exact_theme_colours(self):
-        view = SettingsView(time_text="19:42")
+        view = SettingsHomeView(time_text="19:42")
         host = self.mount(view)
         host.flush(0)
         kind, width, height, frame, surface = self.display.calls[-1]
@@ -121,14 +121,15 @@ class RGB666RenderTests(ThemeFormatMixin, unittest.TestCase):
         host = self.mount(view)
         host.flush(0)
         frame = self.display.calls[-1][3]
-        # Interior of the selected first pill, clear of its centred label.
-        offset = (46 * 320 + 40) * 3
+        # Interior of the selected first pill (below the colour-accuracy
+        # note), clear of its centred label.
+        offset = (74 * 320 + 40) * 3
         self.assertEqual(frame[offset:offset + 3], top6(themes.color("primary")))
         rgb = themes.get_theme().rgb("primary")
         self.assertEqual(frame[offset:offset + 3], bytes((rgb[0] >> 2 << 2, rgb[1] >> 2 << 2, rgb[2] >> 2 << 2)))
 
     def test_partial_region_updates_stay_rgb666(self):
-        view = SettingsView(time_text="19:42")
+        view = SettingsHomeView(time_text="19:42")
         host = self.mount(view)
         host.flush(0)
         full = self.display.calls[-1][3]

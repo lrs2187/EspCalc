@@ -1,7 +1,7 @@
 """Retained Home page; it composes its status bar and opens its child pages."""
 from firefly.controls.basic import Button, TextBlock
 from firefly.controls import ContentView, StackPanel
-from .status_bar import CLOCK_FALLBACK, StatusBar
+from .common.status_bar import CLOCK_FALLBACK, StatusBar
 from .menu import MenuView
 
 WELCOME = "欢迎使用 ESP32-S3 Calc!"
@@ -109,8 +109,8 @@ class HomeView(ContentView):
         navigator = self.navigator
         if navigator is None:
             return False
-        from .settings import SettingsView
-        view = SettingsView(
+        from .settings_views.home import SettingsHomeView
+        view = SettingsHomeView(
             parent_page_name=self.title,
             time_text=self.status.time_text,
             colon_visible=self.status.colon_visible,

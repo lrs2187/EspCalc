@@ -47,14 +47,14 @@ OUT = SRC / 'firefly' / 'core' / 'assets.py'
 ASCII = ''.join(chr(i) for i in range(32, 127))
 # Chinese covers current UI labels and the interactive desktop hints.  This is
 # deliberately a small glyph cache, not an attempt to bake all 33k codepoints.
-HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹题浅深色'
+HAN14 = '计算清空返回退出提示焦点运行画面启动中已可用按钮默认主要聚焦禁用操作确定取消无正在就绪欢迎使器快应菜单设置页输入法英测试消息龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹题浅深色由于屏幕准原因不保证显示理想关于版固件本前端'
 # Characters from the Figma InputMethod / MessageBox / Menu screens.
 HAN_SAMPLE = '龙跳天门虎卧凤阁你好你会你还你和你很拟合霓虹测试消息取消’'
 # Generic MessageBox copy for discard and save-and-exit confirmations
 # (regular20 header, regular14 message, regular16 button labels).
 # Generic discard-confirmation dialog (regular14 message, regular16 buttons,
 # regular20 header): keep the copy in one place so all three sizes bake it.
-DIALOG_CHARS = '是否放弃修改继续编辑当前尚未确定，返回将丢失这些。？保存并退出清空文本全部内容取消输'
+DIALOG_CHARS = '是否放弃修改继续编辑当前尚未确定，返回将丢失这些。？保存并退出清空文本全部内容取消输©：'
 FONTS = [
     ('regular14', 14, 20, 1, ASCII + HAN14 + DIALOG_CHARS + '·×'),
     # 2026-12-20 Figma: body/welcome/button labels now use EspCalc Sans 16.
@@ -117,6 +117,7 @@ UI_ICONS = {
     'apps': 0xE06F,        # quick apps
     'settings': 0xEF27,    # gear, also the default TextField icon
     'theme': 0xE5CB,       # Settings row leading icon (half-filled circle)
+    'info': 0xE9E4,        # About row leading icon (information circle)
     'cancel': 0xE671,      # MessageBox right icon (cross)
     'check': 0xE424,       # MessageBox right icon (tick)
 }

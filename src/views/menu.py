@@ -4,10 +4,10 @@ from firefly.input_method.session import InputMethodSession
 from firefly.controls.basic import Button, CheckBox, Switch
 from firefly.controls import ContentView, StackPanel
 from firefly.controls.fields import TextField
-from .input_method import InputMethodView
-from .message_box import MessageBoxView
+from .common.input_method import InputMethodView
+from .common.message_box import MessageBoxView
 from firefly import themes as _theme
-from .status_bar import CLOCK_FALLBACK, StatusBar
+from .common.status_bar import CLOCK_FALLBACK, StatusBar
 from settings import MENU_FIELD_KEY
 
 MENU_PAGE_NAME = "主菜单"
